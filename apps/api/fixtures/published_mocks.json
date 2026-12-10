@@ -1,0 +1,146 @@
+[
+  {
+    "resource_id": "7962fff9-7f5d-5290-9091-a3926446b3ce",
+    "public_resource_code": "MOCK-VID-001",
+    "resource_type": "video",
+    "japanese_title": "サンプル文法レッスン",
+    "english_title": "Demo grammar lesson",
+    "search_aliases": [
+      "MOCK-VID-001",
+      "サンプル文法レッスン",
+      "Demo grammar lesson"
+    ],
+    "jlpt_level": "N3",
+    "jlpt_levels": [
+      "N3"
+    ],
+    "category": "JLPT",
+    "subcategory": null,
+    "course": {
+      "slug": "demo",
+      "title": "Demo course"
+    },
+    "section": {
+      "id": "1",
+      "title": "Demo"
+    },
+    "teaching_order": {
+      "course_order": 1,
+      "section_order": 1,
+      "lesson_order": 1,
+      "source_order_corroborated": true,
+      "source_teaching_position": 1
+    },
+    "title_confidence": "VERIFIED",
+    "review_status": "approved",
+    "distribution_rights_status": "verified_approved",
+    "publication_eligible": true,
+    "is_published": true,
+    "storage_provider": "synthetic",
+    "has_storage_ref": true,
+    "source_lesson": {
+      "jlpt_level": "N3",
+      "course_slug": "demo",
+      "course_title": "Demo course",
+      "source_lesson_id": 1,
+      "section_id": "1",
+      "section_title": "Demo",
+      "course_order": 1,
+      "section_order": 1,
+      "lesson_order": 1,
+      "number_str": "1",
+      "pdf_open_status": null,
+      "repair_on_open": null,
+      "open_error": null,
+      "library_id": null,
+      "display_title": null
+    }
+  },
+  {
+    "resource_id": "572e2457-4e53-5ff6-ae33-678559e8111a",
+    "public_resource_code": "MOCK-PDF-001",
+    "resource_type": "pdf",
+    "japanese_title": "サンプル読解ワークシート",
+    "english_title": "Demo reading worksheet",
+    "search_aliases": [
+      "MOCK-PDF-001",
+      "サンプル読解ワークシート",
+      "Demo reading worksheet"
+    ],
+    "jlpt_level": "N4",
+    "jlpt_levels": [
+      "N4"
+    ],
+    "category": "JLPT",
+    "subcategory": null,
+    "course": null,
+    "section": null,
+    "teaching_order": null,
+    "title_confidence": "VERIFIED",
+    "review_status": "approved",
+    "distribution_rights_status": "verified_approved",
+    "publication_eligible": true,
+    "is_published": true,
+    "storage_provider": "synthetic",
+    "has_storage_ref": true,
+    "source_lesson": null
+  },
+  {
+    "resource_id": "7dd00cfe-9ce6-57a3-b80b-54b1ac31c5eb",
+    "public_resource_code": "MOCK-PDF-002",
+    "resource_type": "pdf",
+    "japanese_title": "サンプル語彙カード",
+    "english_title": "Demo vocabulary cards",
+    "search_aliases": [
+      "MOCK-PDF-002",
+      "サンプル語彙カード",
+      "Demo vocabulary cards"
+    ],
+    "jlpt_level": "N5",
+    "jlpt_levels": [
+      "N5"
+    ],
+    "category": "JLPT",
+    "subcategory": null,
+    "course": null,
+    "section": null,
+    "teaching_order": null,
+    "title_confidence": "VERIFIED",
+    "review_status": "approved",
+    "distribution_rights_status": "verified_approved",
+    "publication_eligible": true,
+    "is_published": true,
+    "storage_provider": "synthetic",
+    "has_storage_ref": true,
+    "source_lesson": null
+  },
+  {
+    "resource_id": "11111111-1111-4111-8111-111111111111",
+    "public_resource_code": "PDF-JP-999001",
+    "resource_type": "pdf",
+    "japanese_title": "新完全マスター",
+    "english_title": null,
+    "search_aliases": [
+      "Shinkanzen Master",
+      "新完全マスター",
+      "PDF-JP-999001"
+    ],
+    "jlpt_level": "N3",
+    "jlpt_levels": [
+      "N3"
+    ],
+    "category": "JLPT",
+    "subcategory": "grammar",
+    "course": null,
+    "section": null,
+    "teaching_order": null,
+    "title_confidence": "VERIFIED",
+    "review_status": "approved",
+    "distribution_rights_status": "verified_approved",
+    "publication_eligible": true,
+    "is_published": true,
+    "storage_provider": "synthetic",
+    "has_storage_ref": true,
+    "source_lesson": null
+  }
+]

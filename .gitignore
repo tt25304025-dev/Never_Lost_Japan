@@ -1,0 +1,96 @@
+# Dependencies, build output, and caches
+node_modules/
+.next/
+out/
+dist/
+build/
+coverage/
+.cache/
+.turbo/
+.vite/
+.parcel-cache/
+.eslintcache
+*.tsbuildinfo
+.vercel/
+.wrangler/
+.dev.vars
+.netlify/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+!.env*.example
+*.env
+!.env.example
+.npmrc
+credentials*.json
+secrets/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+
+# Logs, temporary files, and editor state
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+*.swp
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+Desktop.ini
+__pycache__/
+*.py[cod]
+
+# Legacy services (archived outside active runtime; keep ignored if present)
+/neverlost-backend/
+/platform/
+/japanvitta/
+/New folder/
+VideoTools/
+yt-dlp/
+yt-dlp.exe
+Dockerfile*
+.dockerignore
+docker-compose*.yml
+docker-compose*.yaml
+compose*.yml
+compose*.yaml
+nginx/
+mysql/
+Start-App.cmd
+Start-Platform.cmd
+Start-Platform.ps1
+
+# Media and archives (never commit)
+*.[pP][dD][fF]
+*.mp4
+*.m4v
+*.mov
+*.webm
+*.mkv
+*.avi
+*.flv
+*.zip
+*.7z
+*.rar
+*.tar
+*.gz
+*.bz2
+*.xz
+
+# Recovery tree stays local (private catalogues, Drive IDs, media paths)
+/NeverLost_Recovery/
+
+# Allow committed SQL migrations only under apps/api
+*.sql
+!apps/api/migrations/*.sql
+
+# Large full catalogue fixture (regenerate locally); keep slim + mocks
+apps/api/fixtures/public_catalogue.json
+apps/api/fixtures/import_preview_summary.json

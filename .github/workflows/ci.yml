@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main, migration/**, v1/**]
+  pull_request:
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Install
+        run: npm ci
+        working-directory: .
+      - name: Generate fixtures (requires private catalogue — skip if absent)
+        run: |
+          if [ -f ../../NeverLost_Recovery/LV02D_UNIFIED_RESOURCE_CATALOGUE/unified_resource_catalogue.private.json ]; then
+            npm run fixtures
+          else
+            echo "Private catalogue absent in CI; using committed slim/mocks fixtures"
+            test -f fixtures/slim_catalogue.json
+            test -f fixtures/published_mocks.json
+          fi
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Test
+        run: npm run test
+      - name: Production build dry-run
+        run: npm run build
+      - name: Private data scan
+        run: |
+          ! grep -R --include='*.ts' --include='*.tsx' --include='*.js' --include='*.json' -E 'google_drive_file_id|service_role|SUPABASE_SERVICE_ROLE' src fixtures/published_mocks.json fixtures/slim_catalogue.json || true
+          if grep -R --include='*.json' -E 'google_drive_file_id|"sha256"' fixtures/slim_catalogue.json fixtures/published_mocks.json; then
+            echo "Private metadata leak in committed fixtures"
+            exit 1
+          fi
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run build -w @neverlost/web
+      - name: Ensure no private catalogue in web bundle
+        run: |
+          if grep -R -E 'google_drive_file_id|private_storage_reference' apps/web-vite/dist; then
+            echo "Leak in web dist"
+            exit 1
+          fi

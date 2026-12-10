@@ -1,0 +1,29 @@
+{
+  "name": "@neverlost/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8787",
+    "build": "wrangler deploy --dry-run --outdir=dist",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "tsc --noEmit",
+    "fixtures": "node scripts/generate-fixtures.mjs",
+    "import:catalogue": "node scripts/import-catalogue.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.86.0",
+    "hono": "^4.10.6",
+    "zod": "^4.1.13"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251210.0",
+    "@types/node": "^22.19.1",
+    "tsx": "^4.21.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4",
+    "wrangler": "^4.53.0"
+  }
+}

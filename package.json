@@ -1,0 +1,18 @@
+{
+  "name": "never-lost-japan",
+  "private": true,
+  "workspaces": [
+    "apps/api",
+    "apps/web",
+    "apps/web-vite"
+  ],
+  "scripts": {
+    "dev:api": "npm run dev -w @neverlost/api",
+    "dev:web": "npm run dev -w @neverlost/web",
+    "build:web": "npm run build -w @neverlost/web",
+    "test": "npm run test -w @neverlost/api",
+    "typecheck": "npm run typecheck -w @neverlost/api",
+    "build:api": "npm run build -w @neverlost/api",
+    "lint:api": "npm run lint -w @neverlost/api"
+  }
+}
