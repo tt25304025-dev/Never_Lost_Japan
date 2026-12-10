@@ -17,8 +17,6 @@ coverage/
 .netlify/
 
 # Local configuration and credentials
-.env
-.env.*
 !.env.example
 !.env*.example
 *.env
@@ -40,7 +38,6 @@ temp/
 *.tmp
 *.swp
 .idea/
-.vscode/
 .DS_Store
 Thumbs.db
 Desktop.ini
@@ -94,3 +91,4 @@ Start-Platform.ps1
 # Large full catalogue fixture (regenerate locally); keep slim + mocks
 apps/api/fixtures/public_catalogue.json
 apps/api/fixtures/import_preview_summary.json
+config.bat
