@@ -42,21 +42,27 @@ export function apiUrl(path: string) {
   return new URL(path, apiBase);
 }
 
-export async function request(path: string, init: RequestInit = {}, authenticated = false) {
+export async function request(path: string, init: RequestInit = {}, authenticated: boolean | "optional" = false) {
   const url = apiUrl(path);
   if (url.origin !== apiUrl("/").origin || !url.pathname.startsWith("/api/")) {
     throw new Error("Invalid API address.");
   }
   const headers = new Headers(init.headers);
   if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
-  const supabase = authenticated ? await getSupabase() : undefined;
+  const attachAuth = authenticated === true || authenticated === "optional";
+  const supabase = attachAuth ? await getSupabase() : undefined;
   const session = (await supabase?.auth.getSession())?.data.session;
-  if (authenticated && localSignIn) {
+  if (attachAuth && localSignIn) {
     const synthetic = sessionStorage.getItem(localKey);
     if (synthetic) headers.set("X-Test-User", synthetic);
   }
   if (session) headers.set("Authorization", "Bearer " + session.access_token);
-  const send = () => fetch(url, { ...init, headers, cache: "no-store", redirect: authenticated ? "error" : "follow" });
+  const send = () => fetch(url, {
+    ...init,
+    headers,
+    cache: "no-store",
+    redirect: authenticated === true ? "error" : "follow",
+  });
   let response = await send();
   if (response.status === 401 && supabase && session && !init.signal?.aborted) {
     const { data } = await supabase.auth.refreshSession();
@@ -65,7 +71,14 @@ export async function request(path: string, init: RequestInit = {}, authenticate
       response = await send();
     }
   }
-  if (authenticated && response.status === 401) window.dispatchEvent(new Event("nl-signed-out"));
+  if (response.status === 401 && attachAuth) {
+    window.dispatchEvent(new Event("nl-signed-out"));
+    if (authenticated === "optional" && !init.signal?.aborted) {
+      headers.delete("Authorization");
+      headers.delete("X-Test-User");
+      response = await send();
+    }
+  }
   return response;
 }
 

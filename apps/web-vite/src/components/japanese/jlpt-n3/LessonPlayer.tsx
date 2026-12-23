@@ -2,6 +2,7 @@
 import { useCallback } from "react";
 import { Link } from "react-router-dom";
 import { fetchCourse, fetchLesson } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 import { AccessMedia, DownloadButton } from "@/components/MediaAccess";
 import { Loading, Problem } from "@/components/PageFrame";
@@ -10,10 +11,14 @@ import VideoPlayer from "@/components/video/VideoJsPlayer";
 type Props = { level: string; courseSlug: string; lessonId: number };
 
 export default function LessonPlayer({ level, courseSlug, lessonId }: Props) {
+  const { user } = useSession();
+  const isAdmin = user?.status === "administrator" && user?.role === "admin";
+  const sessionKey = `${user?.id ?? ""}:${user?.status ?? ""}`;
   const load = useCallback(async (signal: AbortSignal) => {
+    void sessionKey;
     const [lesson, course] = await Promise.all([fetchLesson(level, courseSlug, lessonId, signal), fetchCourse(level, courseSlug, signal)]);
     return { lesson, lessons: course.sections.flatMap((section) => section.lessons) };
-  }, [level, courseSlug, lessonId]);
+  }, [level, courseSlug, lessonId, sessionKey]);
   const { value, error } = useLoad(load);
   const base = `/japanese/nihongo-mori/jlpt-${level.toLowerCase()}/${encodeURIComponent(courseSlug)}`;
 
@@ -31,9 +36,10 @@ export default function LessonPlayer({ level, courseSlug, lessonId }: Props) {
       <h1 className="text-xl font-bold text-white">{lesson.numberStr} {lesson.title}</h1>
       <p className="text-sm text-white/70">{lesson.sectionTitle}</p>
     </div>
-    {lesson.hasVideo && lesson.isPublished ?
+    {lesson.hasVideo && (lesson.isPublished || isAdmin) ?
       <AccessMedia code={lesson.resourceCode} operation="watch">
         {(url) => <>
+          {!lesson.isPublished && isAdmin && <p className="inline-block rounded bg-amber-500/20 px-2 py-1 text-xs text-amber-200">Admin preview (unpublished)</p>}
           <VideoPlayer src={url} title={lesson.title} />
           <DownloadButton code={lesson.resourceCode} type="video" available={lesson.downloadAvailable} />
         </>}

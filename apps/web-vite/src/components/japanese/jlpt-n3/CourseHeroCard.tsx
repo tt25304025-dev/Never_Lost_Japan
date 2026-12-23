@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ChevronUp } from "lucide-react";
 import { fetchCourse } from "@/lib/api";
+import { useSession } from "@/lib/session";
 
 type Props = {
   level: string;
@@ -14,18 +15,23 @@ export default function CourseHeroCardN3({
   courseSlug,
   thumbnail = "/images/japanese/nihongo-mori/jlpt-n3.png",
 }: Props) {
+  const { user } = useSession();
+  const sessionKey = `${user?.id ?? ""}:${user?.status ?? ""}`;
   const [title, setTitle] = useState("");
   const [lessonCount, setLessonCount] = useState(0);
   const [videoCount, setVideoCount] = useState(0);
 
   useEffect(() => {
-    fetchCourse(level, courseSlug).then((data) => {
+    const controller = new AbortController();
+    fetchCourse(level, courseSlug, controller.signal).then((data) => {
+      if (controller.signal.aborted) return;
       setTitle(data.courseTitle);
       const lessons = data.sections.flatMap((s) => s.lessons);
       setLessonCount(lessons.length);
       setVideoCount(lessons.filter((l) => l.hasVideo).length);
-    });
-  }, [level, courseSlug]);
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [level, courseSlug, sessionKey]);
 
   return (
     <motion.section

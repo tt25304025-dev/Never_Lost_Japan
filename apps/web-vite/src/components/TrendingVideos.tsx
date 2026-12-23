@@ -2,10 +2,16 @@
 import { useCallback } from "react";
 import { Link } from "react-router-dom";
 import { resourceTitle, searchResources } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 
 export default function FeaturedVideos() {
-  const load = useCallback((signal: AbortSignal) => searchResources({ type: "video", pageSize: 3 }, signal), []);
+  const { user } = useSession();
+  const sessionKey = `${user?.id ?? ""}:${user?.status ?? ""}`;
+  const load = useCallback((signal: AbortSignal) => {
+    void sessionKey;
+    return searchResources({ type: "video", pageSize: 3 }, signal);
+  }, [sessionKey]);
   const { value, error } = useLoad(load);
   return <section className="px-4 py-4 pb-6" aria-labelledby="featured-videos">
     <div className="rounded-2xl border border-white/[0.06] bg-[#0B0B0B]/40 p-4">

@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { Link, useSearchParams } from "react-router-dom";
 import { ChevronRight } from "lucide-react";
 import { useLoad } from "@/lib/useLoad";
+import { useSession } from "@/lib/session";
 import { Loading, Problem } from "@/components/PageFrame";
 import { fetchJlptLevel, type JlptCourse } from "@/lib/api";
 
@@ -72,7 +73,12 @@ type Props = { level?: string };
 export default function LessonCardJlpt({ level = "N3" }: Props) {
   const [params] = useSearchParams();
   const subject = params.get("subject")?.toLowerCase();
-  const load = useCallback((signal: AbortSignal) => fetchJlptLevel(level, signal), [level]);
+  const { user } = useSession();
+  const sessionKey = `${user?.id ?? ""}:${user?.status ?? ""}`;
+  const load = useCallback((signal: AbortSignal) => {
+    void sessionKey;
+    return fetchJlptLevel(level, signal);
+  }, [level, sessionKey]);
   const { value, error } = useLoad(load);
   if (error) return <div className="px-4"><Problem error={error} /></div>;
   if (!value) return <div className="px-4"><Loading>Loading courses…</Loading></div>;
