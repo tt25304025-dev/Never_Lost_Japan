@@ -12,6 +12,8 @@ import {
   userStatusSchema,
   eligibleAccountSchema,
   publicationSchema,
+  nicRegistrationSchema,
+  registrationReviewSchema,
 } from "../schemas/common";
 import * as catalogue from "../services/catalogue";
 import {
@@ -22,6 +24,12 @@ import {
   upsertEligibleEmail,
   removeEligibleEmail,
 } from "../services/auth";
+import {
+  getMyRegistration,
+  listMemoryRegistrations,
+  reviewMemoryRegistration,
+  submitNicRegistration,
+} from "../services/registration";
 import {
   getStatistics,
   listAdminResources,
@@ -178,6 +186,20 @@ v1.get("/me", (c) => {
   const user = c.get("user");
   if (!user) throw new AppError("UNAUTHORIZED", "Authentication required", 401);
   return c.json({ user });
+});
+
+v1.get("/registration", async (c) => {
+  const user = c.get("user");
+  if (!user) throw new AppError("UNAUTHORIZED", "Authentication required", 401);
+  return c.json(await getMyRegistration(user, c.get("repository")));
+});
+
+v1.post("/registration", async (c) => {
+  const user = c.get("user");
+  if (!user) throw new AppError("UNAUTHORIZED", "Authentication required", 401);
+  const body = nicRegistrationSchema.parse(await c.req.json());
+  const result = await submitNicRegistration(user, body, c.get("env"), c.get("repository"));
+  return c.json(result);
 });
 
 v1.get("/resources/:code/access", async (c) => {
@@ -436,4 +458,34 @@ v1.delete("/admin/eligible-accounts/:email", async (c) => {
   if (repo) await repo.removeEligible(admin.id, email);
   else removeEligibleEmail(email, admin);
   return c.json({ ok: true });
+});
+
+v1.get("/admin/registrations", async (c) => {
+  assertAdmin(c.get("user"));
+  const q = paginationSchema.extend({
+    q: searchQuerySchema.shape.q,
+    status: z.enum(["all", "pending_review", "approved", "rejected", "correction_requested", "valid"]).optional(),
+  }).parse({
+    page: c.req.query("page"),
+    pageSize: c.req.query("pageSize"),
+    q: c.req.query("q") ?? "",
+    status: c.req.query("status") || undefined,
+  });
+  const repo = c.get("repository");
+  return c.json(
+    repo
+      ? await repo.adminRegistrations(q.status, q.q, q.page, q.pageSize)
+      : listMemoryRegistrations(q.status, q.q, q.page, q.pageSize),
+  );
+});
+
+v1.post("/admin/registrations/:userId/review", async (c) => {
+  const admin = assertAdmin(c.get("user"));
+  const userId = z.uuid().parse(c.req.param("userId"));
+  const body = registrationReviewSchema.parse(await c.req.json());
+  const repo = c.get("repository");
+  const result = repo
+    ? await repo.reviewRegistration(admin.id, userId, body.decision, body.reason)
+    : reviewMemoryRegistration(admin, userId, body.decision, body.reason);
+  return c.json(result);
 });

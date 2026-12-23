@@ -215,7 +215,8 @@ test("mobile menu and missing route", async ({ page }) => {
 });
 
 test("production has an installable manifest and offline shell without cached API responses", async ({ page, context }) => {
-  await page.goto("http://127.0.0.1:4174/login");
+  const prodBase = `http://127.0.0.1:${process.env.PLAYWRIGHT_PROD_PORT || 4174}`;
+  await page.goto(`${prodBase}/login`);
   await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
   await expect(page.getByRole("button", { name: /Local (student|admin)/ })).toHaveCount(0);
   const manifest = await page.locator("link[rel=manifest]").getAttribute("href");
@@ -236,7 +237,7 @@ test("production has an installable manifest and offline shell without cached AP
   expect(authorized.type).toBe("application/pdf");
   expect(authorized.bytes).toBeGreaterThan(0);
   await context.setOffline(true);
-  await page.goto("http://127.0.0.1:4174/");
+  await page.goto(`${prodBase}/`);
   await expect(page.getByRole("link", { name: "NeverLost Japan home" })).toBeVisible();
   expect(await page.evaluate(async () => {
     for (const name of await caches.keys()) {

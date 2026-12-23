@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { AppError } from "../lib/errors";
 import type { AppEnv } from "../lib/env";
 import { buildNormalizedTerms, tokyoDateString } from "../lib/normalize";
-import type { AuditEvent, EligibleGoogleAccount, MediaAccessResult, MediaOperation, Paginated, ResourceRecord, UserProfile } from "../types";
+import type { AdminRegistrationItem, AuditEvent, EligibleGoogleAccount, MediaAccessResult, MediaOperation, NicRegistrationRecord, Paginated, ResourceRecord, UserProfile } from "../types";
 
 type ProfileRow = {
   id: string; email: string; full_name: string; role: UserProfile["role"];
@@ -185,4 +185,76 @@ export class SupabaseRepository {
       actor, code, op, granted: result.allowed, provider: result.provider ?? null, day: this.day(),
     });
   }
+
+  async myRegistration(userId: string) {
+    return this.rpc<NicRegistrationRecord | null>("nl_my_registration", { p_user_id: userId });
+  }
+
+  async registerNic(args: {
+    userId: string;
+    nicFingerprint: string | null;
+    nicLast4: string | null;
+    nicFormat: string;
+    isValid: boolean;
+    validationReason: string;
+    termsAcceptedAt: string;
+    autoApprove: boolean;
+  }) {
+    const raw = await this.rpc<{ profile: ProfileRow; registration: Record<string, unknown> | null; alreadyApproved: boolean }>(
+      "nl_register_nic",
+      {
+        p_user_id: args.userId,
+        p_nic_fingerprint: args.nicFingerprint,
+        p_nic_last4: args.nicLast4,
+        p_nic_format: args.nicFormat,
+        p_is_valid: args.isValid,
+        p_validation_reason: args.validationReason,
+        p_terms_accepted_at: args.termsAcceptedAt,
+        p_auto_approve: args.autoApprove,
+      },
+    );
+    const reg = raw.registration ? mapRegistrationRow(raw.registration) : null;
+    return { profile: profile(raw.profile), registration: reg, alreadyApproved: raw.alreadyApproved };
+  }
+
+  async adminRegistrations(status: string | undefined, search: string, page: number, pageSize: number) {
+    const start = (page - 1) * pageSize;
+    const result = await this.rpc<{ items: AdminRegistrationItem[]; total: number }>("nl_admin_registrations", {
+      p_status: status ?? null,
+      p_search: search.trim(),
+      p_page_offset: start,
+      p_page_limit: pageSize,
+    });
+    return paginated(result.items, result.total, page, pageSize);
+  }
+
+  async reviewRegistration(actor: string, targetUserId: string, decision: string, reason?: string) {
+    const raw = await this.rpc<{ profile: ProfileRow; registration: Record<string, unknown> }>(
+      "nl_admin_review_registration",
+      {
+        p_actor: actor,
+        p_target_user_id: targetUserId,
+        p_decision: decision,
+        p_reason: reason ?? null,
+      },
+    );
+    return { user: profile(raw.profile), registration: mapRegistrationRow(raw.registration) };
+  }
+}
+
+function mapRegistrationRow(row: Record<string, unknown>): NicRegistrationRecord {
+  return {
+    id: String(row.id),
+    userId: String(row.user_id ?? row.userId),
+    nicLast4: (row.nic_last4 ?? row.nicLast4 ?? null) as string | null,
+    nicFormat: (row.nic_format ?? row.nicFormat ?? null) as NicRegistrationRecord["nicFormat"],
+    validationStatus: (row.validation_status ?? row.validationStatus) as NicRegistrationRecord["validationStatus"],
+    validationReason: (row.validation_reason ?? row.validationReason ?? null) as string | null,
+    approvalMethod: (row.approval_method ?? row.approvalMethod ?? null) as NicRegistrationRecord["approvalMethod"],
+    termsAcceptedAt: (row.terms_accepted_at ?? row.termsAcceptedAt ?? null) as string | null,
+    submittedAt: String(row.submitted_at ?? row.submittedAt),
+    reviewedAt: (row.reviewed_at ?? row.reviewedAt ?? null) as string | null,
+    reviewedBy: (row.reviewed_by ?? row.reviewedBy ?? null) as string | null,
+    updatedAt: String(row.updated_at ?? row.updatedAt),
+  };
 }

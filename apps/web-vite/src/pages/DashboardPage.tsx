@@ -39,10 +39,11 @@ function Account() {
       <p className="text-sm text-white/75">
         {approved ? "Your account is eligible to access authorized lessons and PDFs." :
           banned ? "Access to protected resources has been suspended." :
-          "An administrator reviews eligibility for the Sri Lankan learning community using your signed-in Google account. Do not send identity documents or national identity numbers."}
+          "Complete your Sri Lankan NIC registration for automatic approval, or wait for an administrator to review your eligibility."}
       </p>
       {error && <Problem error={error} />}
       <div className="flex flex-wrap gap-2">
+        {!approved && !banned && <Link className="nl-button" to="/register">Complete NIC registration</Link>}
         {approved && <Link className="nl-button" to="/japanese/nihongo-mori">Browse courses</Link>}
         {user.status === "administrator" && user.role === "admin" && <Link className="nl-button" to="/admin">Admin panel</Link>}
         <button className="nl-button" disabled={busy} onClick={() => void act(false)}>Refresh status</button>

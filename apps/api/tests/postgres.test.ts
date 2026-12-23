@@ -24,7 +24,15 @@ beforeAll(async () => {
     $$;
     GRANT USAGE ON SCHEMA auth TO authenticated;
   `);
-  for (const file of ["001_init.sql", "002_backend_foundation.sql", "003_frontend_queries.sql", "004_download_permission.sql", "005_private_storage_lookup.sql"]) {
+  for (const file of [
+    "001_init.sql",
+    "002_backend_foundation.sql",
+    "003_frontend_queries.sql",
+    "004_download_permission.sql",
+    "005_private_storage_lookup.sql",
+    "006_pdf_media_recording.sql",
+    "007_nic_registration.sql",
+  ]) {
     await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8").replace(/^\uFEFF/, ""));
   }
   await db.query("INSERT INTO auth.users VALUES ($1), ($2), ($3)", [admin, student, approved]);
@@ -135,6 +143,51 @@ describe("PostgreSQL foundation", () => {
         "SELECT public.nl_statistics($1) stats", [day],
       );
       expect(rows[0].stats.authorizedVideoOpensToday).toBe(1);
+    } finally {
+      await db.exec("RESET ROLE");
+    }
+  });
+
+  it("enforces atomic NIC registration, duplicate fingerprint prevention, and admin review in Postgres", async () => {
+    const pending1 = "00000000-0000-4000-8000-000000000006";
+    const pending2 = "00000000-0000-4000-8000-000000000005";
+    await db.query("INSERT INTO auth.users VALUES ($1), ($2)", [pending1, pending2]);
+    await db.query(
+      `INSERT INTO public.profiles (id,email,full_name,role,status) VALUES
+        ($1,'pending1@example.org','Pending 1','student','pending_eligibility'),
+        ($2,'pending2@example.org','Pending 2','student','pending_eligibility')`,
+      [pending1, pending2],
+    );
+    await db.exec("SET ROLE service_role");
+    try {
+      const fp = "a".repeat(64);
+      const r1 = await db.query<{ res: { alreadyApproved: boolean; profile: { status: string }; registration: { validation_status: string; nic_fingerprint?: string } } }>(
+        "SELECT public.nl_register_nic($1,$2,'159V','old_9',true,'valid',$3,true) res",
+        [pending1, fp, "2026-12-23T00:00:00Z"],
+      );
+      expect(r1.rows[0].res.profile.status).toBe("approved");
+      expect(r1.rows[0].res.registration.nic_fingerprint).toBeUndefined();
+
+      // Duplicate fingerprint for another user enters pending_review with duplicate_nic
+      const r2 = await db.query<{ res: { profile: { status: string }; registration: { validation_status: string; validation_reason: string } } }>(
+        "SELECT public.nl_register_nic($1,$2,'0159','new_12',true,'valid',$3,true) res",
+        [pending2, fp, "2026-12-23T00:00:00Z"],
+      );
+      expect(r2.rows[0].res.profile.status).toBe("pending_eligibility");
+      expect(r2.rows[0].res.registration.validation_status).toBe("pending_review");
+      expect(r2.rows[0].res.registration.validation_reason).toBe("duplicate_nic");
+
+      // Admin cannot approve duplicate_nic
+      await expect(
+        db.query("SELECT public.nl_admin_review_registration($1,$2,'approve',NULL)", [admin, pending2]),
+      ).rejects.toMatchObject({ code: "PT400" });
+
+      // Admin can reject duplicate_nic
+      const rej = await db.query<{ res: { registration: { validation_status: string } } }>(
+        "SELECT public.nl_admin_review_registration($1,$2,'reject','Duplicate') res",
+        [admin, pending2],
+      );
+      expect(rej.rows[0].res.registration.validation_status).toBe("rejected");
     } finally {
       await db.exec("RESET ROLE");
     }
