@@ -2,6 +2,7 @@
 import { lazy, Suspense, useCallback } from "react";
 import { Link, useParams } from "react-router-dom";
 import { fetchResource, resourceTitle } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 import { AccessMedia, DownloadButton } from "@/components/MediaAccess";
 import { Loading, PageFrame, Problem } from "@/components/PageFrame";
@@ -11,7 +12,12 @@ const PdfViewer = lazy(() => import("@/components/PdfViewer"));
 
 export default function ReaderPage({ operation }: { operation: "read" | "watch" }) {
   const { code = "" } = useParams();
-  const load = useCallback((signal: AbortSignal) => fetchResource(code, signal), [code]);
+  const { user } = useSession();
+  const sessionKey = `${user?.id ?? ""}:${user?.status ?? ""}`;
+  const load = useCallback((signal: AbortSignal) => {
+    void sessionKey;
+    return fetchResource(code, signal);
+  }, [code, sessionKey]);
   const { value, error } = useLoad(load);
   const title = value ? resourceTitle(value) : operation === "read" ? "PDF reader" : "Video player";
   return <PageFrame title={title}>

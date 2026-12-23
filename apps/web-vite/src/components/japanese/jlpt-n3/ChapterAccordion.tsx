@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import LessonVideoCard from "@/components/japanese/jlpt-n1/chapter/LessonVideoCard";
 import { fetchCourse } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 import { Loading, Problem } from "@/components/PageFrame";
 
@@ -12,7 +13,12 @@ type Props = {
 };
 
 export default function ChapterAccordionN3({ level, courseSlug }: Props) {
-  const load = useCallback((signal: AbortSignal) => fetchCourse(level, courseSlug, signal), [level, courseSlug]);
+  const { user } = useSession();
+  const sessionKey = `${user?.id ?? ""}:${user?.status ?? ""}`;
+  const load = useCallback((signal: AbortSignal) => {
+    void sessionKey;
+    return fetchCourse(level, courseSlug, signal);
+  }, [level, courseSlug, sessionKey]);
   const { value: data, error } = useLoad(load);
   const [expandedChapter, setExpandedChapter] = useState<string>();
   if (error) return <div className="px-4"><Problem error={error} /></div>;

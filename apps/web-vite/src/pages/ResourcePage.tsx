@@ -11,7 +11,11 @@ export default function ResourcePage() {
   const { code = "" } = useParams();
   const { user } = useSession();
   const isAdmin = user?.status === "administrator" && user?.role === "admin";
-  const load = useCallback((signal: AbortSignal) => fetchResource(code, signal), [code]);
+  const sessionKey = `${user?.id ?? ""}:${user?.status ?? ""}`;
+  const load = useCallback((signal: AbortSignal) => {
+    void sessionKey;
+    return fetchResource(code, signal);
+  }, [code, sessionKey]);
   const { value, error } = useLoad(load);
   return <PageFrame title={value ? resourceTitle(value) : "Resource details"}>
     {error ? <Problem error={error} /> : !value ? <Loading /> :

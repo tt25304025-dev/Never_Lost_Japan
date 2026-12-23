@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { fetchFacets, resourceTitle, searchResources } from "@/lib/api";
+import { useSession } from "@/lib/session";
 import { useLoad } from "@/lib/useLoad";
 import { Loading, PageFrame, Pagination, Problem } from "./PageFrame";
 
@@ -21,10 +22,16 @@ export default function ResourceBrowser({ pdfOnly = false }: { pdfOnly?: boolean
   const course = params.get("course") ?? "";
   const requestedPage = Number(params.get("page") ?? "1");
   const page = Number.isInteger(requestedPage) && requestedPage >= 1 ? Math.min(requestedPage, 1000000) : 1;
-  const load = useCallback((signal: AbortSignal) =>
-    searchResources({ q, type, level, category, subcategory, course, page, pageSize: 12 }, signal),
-  [q, type, level, category, subcategory, course, page]);
-  const loadFacets = useCallback((signal: AbortSignal) => fetchFacets(type || undefined, signal), [type]);
+  const { user } = useSession();
+  const sessionKey = `${user?.id ?? ""}:${user?.status ?? ""}`;
+  const load = useCallback((signal: AbortSignal) => {
+    void sessionKey;
+    return searchResources({ q, type, level, category, subcategory, course, page, pageSize: 12 }, signal);
+  }, [q, type, level, category, subcategory, course, page, sessionKey]);
+  const loadFacets = useCallback((signal: AbortSignal) => {
+    void sessionKey;
+    return fetchFacets(type || undefined, signal);
+  }, [type, sessionKey]);
   const result = useLoad(load, 240);
   const facets = useLoad(loadFacets);
   const categories = [...new Set(facets.value?.categories.map((entry) => entry.category))].sort();

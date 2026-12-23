@@ -271,11 +271,11 @@ export function searchResources(
   };
 }
 
-export function resourceFilters(type?: string) {
+export function resourceFilters(type?: string, publishedOnly = true) {
   const categories = new Map<string, { category: string; subcategory: string | null }>();
   const courses = new Map<string, { slug: string; title: string | null; level: string | null }>();
   for (const r of getStore().resources) {
-    if (!r.is_published || (type && r.resource_type !== type)) continue;
+    if ((publishedOnly && !r.is_published) || (type && r.resource_type !== type)) continue;
     if (r.category) categories.set(JSON.stringify([r.category, r.subcategory]), {
       category: r.category, subcategory: r.subcategory,
     });

@@ -20,7 +20,7 @@ async function checked(response: Response) {
   throw new ApiError(response.status, code, detail ?? messages[response.status] ?? "The service is temporarily unavailable.");
 }
 
-async function api<T>(path: string, init?: RequestInit, authenticated = false): Promise<T> {
+async function api<T>(path: string, init?: RequestInit, authenticated: boolean | "optional" = false): Promise<T> {
   return (await checked(await request(path, init, authenticated))).json() as Promise<T>;
 }
 
@@ -109,17 +109,17 @@ type Eligible = { id: string; email: string; note: string | null; createdAt: str
 type Audit = { id: string; action: string; resource: string | null; createdAt: string };
 
 export const fetchJlptLevel = (level: string, signal?: AbortSignal) =>
-  api<JlptLevelResponse>("/api/jlpt/" + key(level), { signal });
+  api<JlptLevelResponse>("/api/jlpt/" + key(level), { signal }, "optional");
 export const fetchCourse = (level: string, slug: string, signal?: AbortSignal) =>
-  api<CourseResponse>("/api/course/" + key(level) + "/" + key(slug), { signal });
+  api<CourseResponse>("/api/course/" + key(level) + "/" + key(slug), { signal }, "optional");
 export const fetchLesson = (level: string, slug: string, id: number, signal?: AbortSignal) =>
-  api<LessonResponse>("/api/lesson/" + key(level) + "/" + key(slug) + "/" + id, { signal });
+  api<LessonResponse>("/api/lesson/" + key(level) + "/" + key(slug) + "/" + id, { signal }, "optional");
 export const searchResources = (filters: Filters, signal?: AbortSignal) =>
-  api<Paginated<ResourceSummary>>(query(v1 + "/search", filters), { signal });
+  api<Paginated<ResourceSummary>>(query(v1 + "/search", filters), { signal }, "optional");
 export const fetchFacets = (type?: string, signal?: AbortSignal) =>
-  api<Facets>(query(v1 + "/resource-filters", { type }), { signal });
+  api<Facets>(query(v1 + "/resource-filters", { type }), { signal }, "optional");
 export const fetchResource = (code: string, signal?: AbortSignal) =>
-  api<ResourceSummary>(v1 + "/resources/" + key(code), { signal });
+  api<ResourceSummary>(v1 + "/resources/" + key(code), { signal }, "optional");
 export const fetchCurrentUser = async (signal?: AbortSignal) => {
   try { return (await api<{ user: AuthUser }>(v1 + "/me", { signal }, true)).user; }
   catch (err) { if (err instanceof ApiError && err.status === 401) return null; throw err; }
@@ -171,9 +171,14 @@ export async function mediaSource(code: string, operation: "watch" | "read" | "d
   return { url: objectUrl, expiresInSeconds: 0, release: () => URL.revokeObjectURL(objectUrl) };
 }
 
-export async function renewMediaSource(code: string, currentUrl: string, signal?: AbortSignal) {
+export async function renewMediaSource(
+  code: string,
+  currentUrl: string,
+  signal?: AbortSignal,
+  operation: "watch" | "read" = "watch",
+) {
   const grant = new URL(currentUrl, apiUrl("/").origin).searchParams.get("grant");
-  if (!grant) return mediaSource(code, "watch", signal);
+  if (!grant) return mediaSource(code, operation, signal);
   const renewed = await api<{ allowed: boolean; capability?: { url?: string; expiresInSeconds?: number } }>(
     query(v1 + "/resources/" + key(code) + "/capability/renew", { grant }), { signal }, true,
   );

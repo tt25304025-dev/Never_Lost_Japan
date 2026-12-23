@@ -141,7 +141,8 @@ v1.get("/resources/:code", async (c) => {
 v1.get("/resource-filters", async (c) => {
   const type = searchQuerySchema.shape.type.parse(c.req.query("type"));
   const repo = c.get("repository");
-  return c.json(repo ? await repo.resourceFilters(type) : catalogue.resourceFilters(type));
+  const publishedOnly = !canExposeUnpublished(c);
+  return c.json(repo ? await repo.resourceFilters(type, publishedOnly) : catalogue.resourceFilters(type, publishedOnly));
 });
 
 v1.get("/search", async (c) => {
@@ -173,13 +174,12 @@ v1.get("/search", async (c) => {
 });
 
 v1.get("/pdfs", async (c) => {
-  const env = c.get("env");
   const q = paginationSchema.parse({
     page: c.req.query("page"),
     pageSize: c.req.query("pageSize"),
   });
   return c.json(await resourcePage(c.get("repository"), {
-    ...q, type: "pdf", publishedOnly: !env.DEV_EXPOSE_CATALOGUE_METADATA,
+    ...q, type: "pdf", publishedOnly: !canExposeUnpublished(c),
   }));
 });
 

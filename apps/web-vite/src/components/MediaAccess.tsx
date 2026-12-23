@@ -33,16 +33,18 @@ function AuthorizedSource({ code, operation, children }: {
     const controller = new AbortController();
     let release: (() => void) | undefined;
     let renewTimer = 0;
-    const scheduleRenewal = (source: string, expiresInSeconds: number) => {
+    const scheduleRenewal = (source: string, expiresInSeconds: number, retried = false) => {
       if (!expiresInSeconds || expiresInSeconds < 40) return;
       renewTimer = window.setTimeout(() => {
-        renewMediaSource(code, source, controller.signal).then((media) => {
+        renewMediaSource(code, source, controller.signal, operation).then((media) => {
           if (controller.signal.aborted) { media.release(); return; }
           release?.();
           release = media.release;
           setState({ source: media.url });
           scheduleRenewal(media.url, media.expiresInSeconds);
-        }, () => undefined);
+        }, () => {
+          if (!controller.signal.aborted && !retried) scheduleRenewal(source, 40, true);
+        });
       }, Math.max(5, expiresInSeconds - 30) * 1000);
     };
     // Schedule after the current render so a cancelled mount never requests a grant.

@@ -106,8 +106,18 @@ export class SupabaseRepository {
     return paginated(result.items, result.total, options.page, options.pageSize);
   }
 
-  resourceFilters(type?: string) {
-    return this.rpc("nl_resource_filters", { kind: type ?? null });
+  async resourceFilters(type?: string, publishedOnly = true) {
+    if (publishedOnly) {
+      return this.rpc("nl_resource_filters", { kind: type ?? null });
+    }
+    try {
+      return await this.rpc("nl_resource_filters_scoped", { kind: type ?? null, visible_only: false });
+    } catch (error) {
+      if (error instanceof AppError && error.code === "DATABASE_UNAVAILABLE") {
+        return this.rpc("nl_resource_filters", { kind: type ?? null });
+      }
+      throw error;
+    }
   }
 
   async catalogueCounts() {

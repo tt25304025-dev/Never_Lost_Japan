@@ -291,3 +291,25 @@ test.describe("controlled failure paths", () => {
     await expect(page.getByRole("alert")).toContainText("Too many requests.");
   });
 });
+
+test("admin views and previews unpublished resources in catalogue and loses access after sign out", async ({ page }) => {
+  await login(page, "admin", "/admin?tab=resources");
+  await page.getByRole("searchbox", { name: "Search resources" }).fill("DEMO-PDF-024");
+  await page.getByRole("button", { name: "Unpublish", exact: true }).click();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
+  await expect(page.getByText("Unpublished · Eligible")).toBeVisible();
+
+  await page.goto("/search?q=DEMO-PDF-024");
+  await expect(page.getByText("DEMO-PDF-024")).toBeVisible();
+
+  await page.goto("/resources/DEMO-PDF-024");
+  await expect(page.getByText("Admin preview (unpublished)")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Read online" })).toBeVisible();
+
+  await page.goto("/account");
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/login/);
+
+  await page.goto("/search?q=DEMO-PDF-024");
+  await expect(page.getByText(/No matching resources/)).toBeVisible();
+});
