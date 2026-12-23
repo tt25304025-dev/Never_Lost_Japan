@@ -1,10 +1,10 @@
 import { Hono } from "hono";
 import { cors } from "hono/cors";
+import { bodyLimit } from "hono/body-limit";
 import type { WorkerBindings } from "./lib/env";
 import { ensureBootstrap } from "./bootstrap";
-import { toErrorBody } from "./lib/errors";
+import { AppError, toErrorBody } from "./lib/errors";
 import {
-  errorHandler,
   requestContext,
   type AppVariables,
 } from "./middleware/security";
@@ -16,15 +16,14 @@ export function createApp() {
 
   const app = new Hono<{ Bindings: WorkerBindings; Variables: AppVariables }>();
 
-  app.use("*", errorHandler);
   app.use("*", async (c, next) => {
-    // Parse CORS from binding after requestContext sets env — apply permissive preflight first
+    // Handle preflight before rate limiting and authentication.
     const origins = (c.env.CORS_ORIGINS || "http://localhost:5173,http://localhost:3000")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean);
     const middleware = cors({
-      origin: (origin) => (origins.includes(origin) ? origin : origins[0] || ""),
+      origin: (origin) => (origins.includes(origin) ? origin : ""),
       allowHeaders: [
         "Content-Type",
         "Authorization",
@@ -36,6 +35,9 @@ export function createApp() {
     });
     return middleware(c, next);
   });
+  app.use("*", bodyLimit({ maxSize: 16_384, onError: () => {
+    throw new AppError("PAYLOAD_TOO_LARGE", "Request body is too large", 413);
+  } }));
   app.use("*", requestContext);
 
   app.route("/", legacy);
@@ -62,9 +64,7 @@ export function createApp() {
         JSON.stringify({
           level: "error",
           requestId,
-          path: c.req.path,
           code: body.error.code,
-          message: err.message,
         }),
       );
     }

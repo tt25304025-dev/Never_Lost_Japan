@@ -4,6 +4,10 @@ on:
   push:
     branches: [main, migration/**, v1/**]
   pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
 
 jobs:
   api:
@@ -20,25 +24,22 @@ jobs:
       - name: Install
         run: npm ci
         working-directory: .
-      - name: Generate fixtures (requires private catalogue — skip if absent)
+      - name: Check committed test fixtures
         run: |
-          if [ -f ../../NeverLost_Recovery/LV02D_UNIFIED_RESOURCE_CATALOGUE/unified_resource_catalogue.private.json ]; then
-            npm run fixtures
-          else
-            echo "Private catalogue absent in CI; using committed slim/mocks fixtures"
-            test -f fixtures/slim_catalogue.json
-            test -f fixtures/published_mocks.json
-          fi
+          test -f fixtures/slim_catalogue.json
+          test -f fixtures/published_mocks.json
       - name: Typecheck
         run: npm run typecheck
       - name: Test
         run: npm run test
-      - name: Production build dry-run
+      - name: Build Vite assets
+        run: npm --prefix apps/web-vite run build
+        working-directory: .
+      - name: Worker bundle dry-run
         run: npm run build
       - name: Private data scan
         run: |
-          ! grep -R --include='*.ts' --include='*.tsx' --include='*.js' --include='*.json' -E 'google_drive_file_id|service_role|SUPABASE_SERVICE_ROLE' src fixtures/published_mocks.json fixtures/slim_catalogue.json || true
-          if grep -R --include='*.json' -E 'google_drive_file_id|"sha256"' fixtures/slim_catalogue.json fixtures/published_mocks.json; then
+          if grep -R --include='*.json' -E 'google_drive_file_id|"sha256"|private_storage_reference' fixtures/slim_catalogue.json fixtures/published_mocks.json; then
             echo "Private metadata leak in committed fixtures"
             exit 1
           fi
@@ -52,10 +53,10 @@ jobs:
           node-version: "22"
           cache: npm
       - run: npm ci
-      - run: npm run build -w @neverlost/web
-      - name: Ensure no private catalogue in web bundle
-        run: |
-          if grep -R -E 'google_drive_file_id|private_storage_reference' apps/web-vite/dist; then
-            echo "Leak in web dist"
-            exit 1
-          fi
+      - run: npm run build:web
+      - run: npm run build:test -w apps/web-vite
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e -w apps/web-vite
+      - run: npm audit --omit=dev
+      - name: Scan production browser bundle
+        run: node apps/api/scripts/verify-release.mjs

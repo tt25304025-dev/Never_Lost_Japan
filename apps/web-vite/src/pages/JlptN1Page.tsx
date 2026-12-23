@@ -13,7 +13,7 @@ export default function JLPTN1Page() {
         <JLPTHeader level="N1" subtitle="Advanced Level" />
         <main className="pt-[80px] pb-[100px]">
           <CourseHero level="N1" subtitle="Advanced Level" thumbnail="/images/japanese/nihongo-mori/jlpt-n1.png" />
-          <SearchBar />
+          <SearchBar level="N1" />
           <LessonFilter />
           <LessonCardJlpt level="N1" />
         </main>

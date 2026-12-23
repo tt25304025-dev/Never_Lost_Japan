@@ -1,4 +1,5 @@
 import { getStore } from "../repositories/memory-store";
+import type { ResourceRecord } from "../types";
 import { tokyoDateString } from "../lib/normalize";
 import type { AppEnv } from "../lib/env";
 import { publicResourceView } from "../repositories/memory-store";
@@ -19,6 +20,9 @@ export function getStatistics(env: AppEnv) {
     reportingTimezone: env.REPORTING_TIMEZONE,
     reportingDate: today,
     totalUsers: store.users.size,
+    pendingUsers: [...store.users.values()].filter((u) => u.status === "pending_eligibility" || u.status === "authenticated").length,
+    approvedUsers: [...store.users.values()].filter((u) => u.status === "approved" || u.status === "administrator").length,
+    bannedUsers: [...store.users.values()].filter((u) => u.status === "banned").length,
     dailyActiveUsers: activeUserIds.size,
     authorizedVideoOpensToday: videoOpensToday,
     authorizedVideoOpensTotal: store.videoOpens.length,
@@ -36,9 +40,14 @@ export function getStatistics(env: AppEnv) {
   };
 }
 
-export function listAdminResources(page: number, pageSize: number, q?: string) {
+export function listAdminResources(page: number, pageSize: number, q?: string,
+  filters: { type?: string; level?: string; category?: string } = {}) {
   const store = getStore();
-  let rows = store.resources;
+  let rows = store.resources.filter((row) =>
+    (!filters.type || row.resource_type === filters.type) &&
+    (!filters.level || row.jlpt_level === filters.level || row.jlpt_levels.includes(filters.level)) &&
+    (!filters.category || row.category === filters.category)
+  );
   const query = (q || "").toLowerCase().trim();
   if (query) {
     rows = rows.filter(
@@ -51,17 +60,21 @@ export function listAdminResources(page: number, pageSize: number, q?: string) {
   const total = rows.length;
   const start = (page - 1) * pageSize;
   return {
-    items: rows.slice(start, start + pageSize).map((r) => ({
-      ...publicResourceView(r),
-      has_storage_ref: r.has_storage_ref,
-      repair_on_open: r.source_lesson?.repair_on_open ?? null,
-      open_error: r.source_lesson?.open_error ?? null,
-      pdf_open_status: r.source_lesson?.pdf_open_status ?? null,
-    })),
+    items: rows.slice(start, start + pageSize).map(adminResourceView),
     page,
     pageSize,
     total,
     totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  };
+}
+
+export function adminResourceView(r: ResourceRecord) {
+  return {
+    ...publicResourceView(r),
+    has_storage_ref: r.has_storage_ref,
+    repair_on_open: r.source_lesson?.repair_on_open ?? null,
+    has_open_error: Boolean(r.source_lesson?.open_error || r.source_lesson?.has_open_error),
+    pdf_open_status: r.source_lesson?.pdf_open_status ?? null,
   };
 }
 

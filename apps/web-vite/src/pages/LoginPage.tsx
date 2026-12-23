@@ -1,142 +1,54 @@
-import { useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import {
-  fetchCurrentUser,
-  saveAuth,
-  setSyntheticUser,
-  signInWithGoogle,
-  type AuthResponse,
-  type SyntheticUserKind,
-} from "@/lib/auth";
 
-const API_BASE = import.meta.env.VITE_API_URL ?? "";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
+import { hasGoogleAuth, localSignIn, oauthReturn, safeReturn, setSyntheticUser, signInWithGoogle, type SyntheticUserKind } from "@/lib/auth";
+import { useSession } from "@/lib/session";
+import { Loading, Problem } from "@/components/PageFrame";
 
 export default function LoginPage() {
-  const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const next = searchParams.get("next") || "/dashboard";
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(false);
+  const [params] = useSearchParams();
+  const [isCallback] = useState(() => params.has("code"));
+  const [next] = useState(() => isCallback ? oauthReturn() : safeReturn(params.get("next")));
+  const [actionError, setActionError] = useState<Error>();
+  const [busy, setBusy] = useState(false);
+  const { user, refresh, error } = useSession();
 
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-    setError(null);
+  useEffect(() => {
+    if (params.has("error")) setActionError(new Error("Google sign-in was interrupted. Please try again."));
+  }, [params]);
+
+  if (user) return <Navigate replace to={user.status === "approved" || user.status === "administrator" ? next : "/account"} />;
+
+  async function begin(kind?: SyntheticUserKind) {
+    setActionError(undefined);
+    setBusy(true);
     try {
-      const res = await fetch(`${API_BASE}/api/v1/auth/login`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
-      });
-      if (!res.ok) throw new Error("Invalid email or password");
-      const data = (await res.json()) as AuthResponse;
-      saveAuth(data);
-      navigate(next);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : "Login failed";
-      setError(
-        msg === "Failed to fetch"
-          ? "Cannot reach API — start the API on port 8787 (npm run dev:api)."
-          : msg,
-      );
+      if (kind && localSignIn) {
+        setSyntheticUser(kind);
+        await refresh();
+      } else await signInWithGoogle(next);
+    } catch (problem) {
+      setActionError(problem as Error);
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   }
 
-  async function onGoogle() {
-    setError(null);
-    try {
-      await signInWithGoogle();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Google sign-in unavailable");
-    }
-  }
-
-  async function onSynthetic(kind: SyntheticUserKind) {
-    setLoading(true);
-    setError(null);
-    try {
-      setSyntheticUser(kind);
-      await fetchCurrentUser();
-      navigate(next);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Local sign-in failed");
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <div className="min-h-screen bg-[#0a0a0a] flex items-center justify-center px-4">
-      <div className="w-full max-w-md border border-white/10 rounded-2xl p-8 bg-[#111]">
-        <h1 className="text-white text-xl font-bold mb-2">Sign in</h1>
-        <p className="text-white/50 text-sm mb-6">NeverLost Learning Platform</p>
-
-        <button
-          type="button"
-          onClick={() => void onGoogle()}
-          className="w-full rounded-lg border border-white/15 bg-white text-black font-semibold py-3 text-sm mb-4"
-        >
-          Continue with Google
-        </button>
-
-        <div className="grid grid-cols-2 gap-2 mb-6">
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void onSynthetic("student")}
-            className="rounded-lg border border-[#C8A45D]/40 text-[#C8A45D] py-2.5 text-xs font-semibold disabled:opacity-50"
-          >
-            Local: Student
-          </button>
-          <button
-            type="button"
-            disabled={loading}
-            onClick={() => void onSynthetic("admin")}
-            className="rounded-lg border border-[#C1121F]/40 text-[#C1121F] py-2.5 text-xs font-semibold disabled:opacity-50"
-          >
-            Local: Admin
-          </button>
-        </div>
-
-        <p className="text-white/30 text-[11px] text-center mb-4">
-          Local buttons send <code className="text-white/50">X-Test-User</code> for synthetic API auth.
-        </p>
-
-        <form onSubmit={onSubmit} className="space-y-4 border-t border-white/10 pt-6">
-          <input
-            type="email"
-            placeholder="Email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-lg bg-black border border-white/10 px-4 py-3 text-white text-sm"
-          />
-          <input
-            type="password"
-            placeholder="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="w-full rounded-lg bg-black border border-white/10 px-4 py-3 text-white text-sm"
-          />
-          {error && <p className="text-red-400 text-sm">{error}</p>}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full rounded-lg bg-[#C8A45D] text-black font-semibold py-3 text-sm disabled:opacity-50"
-          >
-            {loading ? "Signing in…" : "Sign in with email"}
-          </button>
-        </form>
-        <p className="text-white/40 text-sm mt-6 text-center">
-          No account?{" "}
-          <Link to="/register" className="text-[#C8A45D]">
-            Register
-          </Link>
-        </p>
-      </div>
-    </div>
-  );
+  return <main className="grid min-h-screen place-items-center bg-[#0a0a0a] px-4">
+    <section className="nl-panel w-full max-w-md space-y-4">
+      <Link className="text-sm text-[#C8A45D]" to="/">← Home</Link>
+      <h1 className="text-xl font-bold">Sign in</h1>
+      <p className="text-sm text-white/70">NeverLost Learning Platform</p>
+      {isCallback && user === undefined && !error && <Loading>Completing Google sign-in…</Loading>}
+      {isCallback && user === null && !actionError && <p role="alert">The Google session could not be restored. Please try again.</p>}
+      {(error || actionError) && <Problem error={(actionError ?? error)!} />}
+      <button type="button" disabled={!hasGoogleAuth || busy} onClick={() => void begin()}
+        className="min-h-11 w-full rounded-lg bg-white px-4 font-semibold text-black disabled:opacity-50">Continue with Google</button>
+      {!hasGoogleAuth && <p className="text-sm text-white/60">Google sign-in is currently unavailable.</p>}
+      {localSignIn && <div className="grid grid-cols-2 gap-2">
+        {(["student", "pending", "banned", "admin"] as const).map((kind) =>
+          <button key={kind} className="nl-button capitalize" disabled={busy} onClick={() => void begin(kind)}>Local {kind}</button>)}
+      </div>}
+    </section>
+  </main>;
 }

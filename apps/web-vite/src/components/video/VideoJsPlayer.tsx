@@ -1,59 +1,34 @@
-import { useEffect, useRef } from "react";
-import videojs from "video.js";
-import type Player from "video.js/dist/types/player";
-import "video.js/dist/video-js.css";
 
-type Props = {
-  src: string;
-  poster?: string;
-  onTimeUpdate?: (seconds: number) => void;
-  onEnded?: () => void;
-  startAt?: number;
-};
+import { useEffect, useRef, useState } from "react";
+import { Loading } from "../PageFrame";
 
-export default function VideoJsPlayer({ src, poster, onTimeUpdate, onEnded, startAt = 0 }: Props) {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const playerRef = useRef<Player | null>(null);
-
+export default function VideoPlayer({ src, title }: { src: string; title: string }) {
+  const [state, setState] = useState<"loading" | "ready" | "error">("loading");
+  const video = useRef<HTMLVideoElement>(null);
+  const position = useRef(0);
+  const playing = useRef(false);
   useEffect(() => {
-    if (!videoRef.current) return;
-
-    const player = videojs(videoRef.current, {
-      controls: true,
-      fluid: true,
-      responsive: true,
-      playsinline: true,
-      preload: "metadata",
-      sources: [{ src, type: "video/mp4" }],
-      poster,
-    });
-
-    playerRef.current = player;
-
-    if (startAt > 0) {
-      player.one("loadedmetadata", () => {
-        player.currentTime(startAt);
-      });
-    }
-
-    const onTime = () => {
-      const t = player.currentTime();
-      if (typeof t === "number" && onTimeUpdate) onTimeUpdate(Math.floor(t));
+    const element = video.current;
+    if (!element) return;
+    const restore = () => {
+      if (position.current > 0) element.currentTime = position.current;
+      if (playing.current) void element.play().catch(() => undefined);
+      setState("ready");
     };
-    player.on("timeupdate", onTime);
-    if (onEnded) player.on("ended", onEnded);
-
-    return () => {
-      player.off("timeupdate", onTime);
-      if (onEnded) player.off("ended", onEnded);
-      player.dispose();
-      playerRef.current = null;
-    };
-  }, [src, poster, onEnded, onTimeUpdate, startAt]);
-
-  return (
-    <div data-vjs-player className="w-full rounded-2xl overflow-hidden border border-[rgba(200,164,93,0.2)]">
-      <video ref={videoRef} className="video-js vjs-big-play-centered vjs-theme-city" playsInline />
+    element.addEventListener("loadedmetadata", restore);
+    return () => element.removeEventListener("loadedmetadata", restore);
+  }, [src]);
+  return <div className="space-y-2">
+    <div className="aspect-video overflow-hidden rounded-2xl border border-[#C8A45D]/25 bg-black">
+      <video ref={video} src={src} aria-label={title} controls playsInline preload="metadata"
+        className="h-full w-full object-contain"
+        onTimeUpdate={(event) => {
+          position.current = event.currentTarget.currentTime;
+          playing.current = !event.currentTarget.paused;
+        }}
+        onLoadedMetadata={() => setState("ready")} onError={() => setState("error")} />
     </div>
-  );
+    {state === "loading" && <Loading>Loading video…</Loading>}
+    {state === "error" && <p role="alert" className="text-red-200">The video could not be played. Reload the page to request access again.</p>}
+  </div>;
 }

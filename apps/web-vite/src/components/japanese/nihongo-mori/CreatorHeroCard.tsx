@@ -1,5 +1,6 @@
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Video, FileText, Star, UserPlus, FileDown } from "lucide-react";
+import { UserPlus, FileDown } from "lucide-react";
 
 export default function CreatorHeroCard() {
   return (
@@ -41,31 +42,6 @@ export default function CreatorHeroCard() {
 
           {/* Right - Stats + Description + Buttons */}
           <div className="flex-1 min-w-0">
-            {/* Stats Row */}
-            <div className="flex items-center gap-4 mb-3">
-              <div className="flex flex-col items-center">
-                <div className="flex items-center gap-1">
-                  <Video className="w-3 h-3 text-[#C1121F]" strokeWidth={2} />
-                  <span className="text-[14px] font-bold text-white">320</span>
-                </div>
-                <span className="text-[9px] text-white/35 font-medium mt-0.5">Videos</span>
-              </div>
-              <div className="flex flex-col items-center">
-                <div className="flex items-center gap-1">
-                  <FileText className="w-3 h-3 text-white/40" strokeWidth={2} />
-                  <span className="text-[14px] font-bold text-white">45</span>
-                </div>
-                <span className="text-[9px] text-white/35 font-medium mt-0.5">PDFs</span>
-              </div>
-              <div className="flex flex-col items-center">
-                <div className="flex items-center gap-1">
-                  <Star className="w-3 h-3 text-[#C8A45D] fill-[#C8A45D]" strokeWidth={0} />
-                  <span className="text-[14px] font-bold text-white">4.8</span>
-                </div>
-                <span className="text-[9px] text-white/35 font-medium mt-0.5">Rating</span>
-              </div>
-            </div>
-
             {/* Description */}
             <p className="text-[10.5px] text-white/45 leading-[1.6] font-light tracking-wide mb-3">
               Learn Japanese from basic to advanced with simple and clear explanations.
@@ -73,8 +49,7 @@ export default function CreatorHeroCard() {
 
             {/* Action Buttons */}
             <div className="flex gap-2">
-              <motion.button
-                whileTap={{ scale: 0.95 }}
+              <a href="#jlpt-courses-section"
                 className="flex items-center gap-1.5 px-4 py-[7px] rounded-lg text-[10px] font-semibold tracking-wider text-white"
                 style={{
                   background: "linear-gradient(135deg, rgba(200,164,93,0.15), rgba(200,164,93,0.05))",
@@ -83,11 +58,10 @@ export default function CreatorHeroCard() {
                 id="creator-follow-btn"
               >
                 <UserPlus className="w-3 h-3 text-[#C8A45D]" strokeWidth={2} />
-                Follow
-              </motion.button>
+                Browse courses
+              </a>
 
-              <motion.button
-                whileTap={{ scale: 0.95 }}
+              <Link to="/library/pdfs"
                 className="flex items-center gap-1.5 px-4 py-[7px] rounded-lg text-[10px] font-semibold tracking-wider text-white/70"
                 style={{
                   background: "rgba(22,22,22,0.5)",
@@ -97,7 +71,7 @@ export default function CreatorHeroCard() {
               >
                 <FileDown className="w-3 h-3 text-white/40" strokeWidth={2} />
                 PDFs
-              </motion.button>
+              </Link>
             </div>
           </div>
         </div>

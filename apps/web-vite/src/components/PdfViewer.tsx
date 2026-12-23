@@ -1,0 +1,105 @@
+
+import { useEffect, useRef, useState } from "react";
+import { getDocument, GlobalWorkerOptions, type PDFDocumentProxy } from "pdfjs-dist";
+import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { Loading } from "./PageFrame";
+
+GlobalWorkerOptions.workerSrc = worker;
+const minZoom = 0.5;
+const maxZoom = 2.5;
+
+export default function PdfViewer({ source }: { source: string }) {
+  const [pdf, setPdf] = useState<PDFDocumentProxy>();
+  const [page, setPage] = useState(1);
+  const [jump, setJump] = useState("");
+  const [zoom, setZoom] = useState(1);
+  const [fit, setFit] = useState(true);
+  const [width, setWidth] = useState(0);
+  const [error, setError] = useState("");
+  const [readyPage, setReadyPage] = useState(0);
+  const [fullscreenError, setFullscreenError] = useState(false);
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
+  const reader = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    const loading = getDocument({ url: source, enableXfa: false });
+    let active = true;
+    loading.promise.then((document) => { if (active) setPdf(document); }, () => {
+      if (active) setError("This PDF could not be opened. It may be damaged or unavailable.");
+    });
+    return () => { active = false; void loading.destroy().catch(() => {}); };
+  }, [source]);
+
+  useEffect(() => {
+    const panel = viewport.current;
+    if (!panel) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry.contentRect.width)));
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!pdf || !width) return;
+    let cancelled = false;
+    let cancel: (() => void) | undefined;
+    pdf.getPage(page).then(async (data) => {
+      const target = canvas.current;
+      if (!target || cancelled) return;
+      const base = data.getViewport({ scale: 1 });
+      const view = data.getViewport({ scale: Math.min(fit ? width / base.width : zoom, maxZoom) });
+      const density = Math.min(devicePixelRatio || 1, 2, Math.sqrt(4500000 / (view.width * view.height)));
+      target.width = Math.ceil(view.width * density);
+      target.height = Math.ceil(view.height * density);
+      target.style.width = view.width + "px";
+      target.style.height = view.height + "px";
+      const task = data.render({ canvas: target, viewport: view, transform: [density, 0, 0, density, 0, 0] });
+      cancel = () => task.cancel();
+      await task.promise;
+      if (!cancelled) setReadyPage(page);
+    }).catch(() => { if (!cancelled) setError("This PDF page could not be rendered."); });
+    return () => { cancelled = true; cancel?.(); };
+  }, [pdf, page, fit, width, zoom]);
+
+  function go(value: number) {
+    if (pdf && Number.isInteger(value) && value >= 1 && value <= pdf.numPages) {
+      setError("");
+      setPage(value);
+      setJump("");
+    }
+  }
+
+  function changeZoom(delta: number) {
+    setFit(false);
+    setZoom((value) => Math.max(minZoom, Math.min(maxZoom, value + delta)));
+  }
+
+  async function fullscreen() {
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+      else await reader.current?.requestFullscreen();
+    } catch { setFullscreenError(true); }
+  }
+
+  return <section ref={reader} aria-label="PDF reader" className="nl-panel space-y-3 fullscreen:overflow-auto">
+    {pdf && <div className="flex flex-wrap items-center gap-2">
+      <button className="nl-button" disabled={page <= 1} onClick={() => go(page - 1)}>Previous page</button>
+      <span className="text-sm" role="status">Page {page} of {pdf.numPages}</span>
+      <button className="nl-button" disabled={page >= pdf.numPages} onClick={() => go(page + 1)}>Next page</button>
+      <form className="flex items-center gap-2" onSubmit={(event) => { event.preventDefault(); go(Number(jump)); }}>
+        <input aria-label="Jump to page" className="nl-input w-24" type="number" min={1} max={pdf.numPages}
+          required value={jump} onChange={(event) => setJump(event.target.value)} />
+        <button className="nl-button">Go</button>
+      </form>
+      <button className="nl-button" aria-label="Zoom out" disabled={!fit && zoom <= minZoom} onClick={() => changeZoom(-0.25)}>−</button>
+      <button className="nl-button" aria-label="Zoom in" disabled={!fit && zoom >= maxZoom} onClick={() => changeZoom(0.25)}>+</button>
+      <button className="nl-button" aria-pressed={fit} onClick={() => setFit(true)}>Fit width</button>
+      {document.fullscreenEnabled && <button className="nl-button" onClick={() => void fullscreen()}>Fullscreen</button>}
+    </div>}
+    {fullscreenError && <p role="alert">Fullscreen is unavailable on this device.</p>}
+    {error ? <p role="alert" className="text-red-200">{error}</p> : readyPage !== page && <Loading>Loading PDF page…</Loading>}
+    <div ref={viewport} className="min-w-0 overflow-auto rounded-lg bg-[#181818]">
+      <canvas ref={canvas} role="img" aria-label={`PDF page ${page}`} className="mx-auto block" hidden={!pdf || Boolean(error)} />
+    </div>
+  </section>;
+}

@@ -1,27 +1,28 @@
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { FileText, Briefcase, Home, Car } from "lucide-react";
 const topics = [
   {
-    title: "Visa Renewal Guide",
-    posts: 128,
+    title: "Visa Renewal",
+    query: "visa",
     icon: FileText,
     image: "/images/topic-visa.jpg",
   },
   {
-    title: "Job Interview Experiences",
-    posts: 98,
+    title: "Job Interviews",
+    query: "jobs",
     icon: Briefcase,
     image: "/images/topic-jobs.jpg",
   },
   {
-    title: "Apartment Hunting Tips",
-    posts: 76,
+    title: "Apartment Hunting",
+    query: "apartment",
     icon: Home,
     image: "/images/topic-apartment.jpg",
   },
   {
-    title: "Driving License in Japan",
-    posts: 64,
+    title: "Driving Licenses",
+    query: "driving",
     icon: Car,
     image: "/images/topic-driving.jpg",
   },
@@ -65,16 +66,16 @@ export default function PopularTopics() {
               className="text-[14px] font-bold tracking-[0.15em] text-white uppercase"
               style={{ fontFamily: "'Cinzel', serif" }}
             >
-              POPULAR TOPICS
+              EXPLORE TOPICS
             </h2>
           </div>
-          <button
+          <Link to="/search"
             className="text-[11px] font-medium tracking-wider text-[#C1121F] flex items-center gap-1"
             id="popular-topics-see-all"
           >
             See all
             <span className="text-[#C8A45D] text-sm">🔥</span>
-          </button>
+          </Link>
         </motion.div>
 
         {/* Scrollable Cards */}
@@ -94,8 +95,9 @@ export default function PopularTopics() {
                 className="topic-card relative flex-shrink-0 w-[155px] h-[195px] rounded-2xl overflow-hidden border border-white/[0.06] cursor-pointer"
                 id={`topic-card-${index}`}
               >
+                <Link className="absolute inset-0" to={"/search?q=" + topic.query}>
                 {/* Background Image */}
-                <img src={topic.image} alt={topic.title} className="absolute inset-0 w-full h-full object-cover" />
+                <img src={topic.image} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
 
                 {/* Dark overlay */}
                 <div className="absolute inset-0 bg-gradient-to-b from-black/10 via-black/25 to-black/85" />
@@ -110,10 +112,9 @@ export default function PopularTopics() {
                   <h3 className="text-[13px] font-semibold text-white leading-tight mb-0.5">
                     {topic.title}
                   </h3>
-                  <p className="text-[10px] text-white/40 font-light">
-                    {topic.posts} posts
-                  </p>
+
                 </div>
+                </Link>
               </motion.div>
             );
           })}

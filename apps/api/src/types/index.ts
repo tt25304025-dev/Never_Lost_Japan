@@ -35,6 +35,7 @@ export interface SourceLessonMeta {
   pdf_open_status: string | null;
   repair_on_open: boolean | null;
   open_error: string | null;
+  has_open_error?: boolean;
   library_id: string | null;
   display_title: string | null;
 }
@@ -64,6 +65,7 @@ export interface ResourceRecord {
   distribution_rights_status: string;
   publication_eligible: boolean;
   is_published: boolean;
+  download_allowed?: boolean;
   storage_provider: StorageProvider | string;
   has_storage_ref: boolean;
   source_lesson: SourceLessonMeta | null;
@@ -148,7 +150,7 @@ export interface MediaAccessResult {
   reason?: string;
   provider?: string;
   capability?: {
-    kind: "synthetic_url" | "provider_reference";
+    kind: "synthetic_url" | "synthetic_watch" | "provider_reference";
     url?: string;
     expiresInSeconds?: number;
     /** Never includes raw private Drive IDs in public responses when rights unverified. */

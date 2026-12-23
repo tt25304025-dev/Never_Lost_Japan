@@ -1,78 +1,235 @@
-import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { fetchAdminStatistics, type AdminStatistics } from "@/lib/api";
-import { getStoredUser } from "@/lib/auth";
 
-export default function AdminDashboardPage() {
-  const navigate = useNavigate();
-  const user = getStoredUser();
-  const [stats, setStats] = useState<AdminStatistics | null>(null);
-  const [error, setError] = useState<string | null>(null);
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { admin } from "@/lib/api";
+import { useLoad } from "@/lib/useLoad";
+import { useSession } from "@/lib/session";
+import { Loading, PageFrame, Pagination, Problem, RequireAccount } from "@/components/PageFrame";
 
-  useEffect(() => {
-    if (!user) {
-      navigate("/login?next=/admin", { replace: true });
-      return;
-    }
-    fetchAdminStatistics()
-      .then(setStats)
-      .catch((e) => setError(e instanceof Error ? e.message : "Admin access denied"));
-  }, [user, navigate]);
+const tabs = [
+  ["overview", "Overview"], ["users", "Users"], ["eligibility", "Google eligibility"],
+  ["resources", "Resources"], ["audit", "Audit history"],
+] as const;
 
-  if (!user) return null;
-
-  return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white px-4 py-8 max-w-4xl mx-auto">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-xl font-bold">Admin dashboard</h1>
-          <p className="text-white/50 text-sm">
-            Platform overview (requires admin synthetic user or Supabase admin)
-          </p>
-        </div>
-        <Link to="/dashboard" className="text-[#C8A45D] text-sm border border-[#C8A45D]/30 px-4 py-2 rounded-lg">
-          Learner dashboard
-        </Link>
-      </div>
-
-      {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
-
-      {stats && (
-        <div className="grid gap-4 sm:grid-cols-2">
-          <StatCard
-            label="Users"
-            value={String(stats.totalUsers)}
-            detail={`${stats.dailyActiveUsers} active today`}
-          />
-          <StatCard
-            label="Resources"
-            value={String(stats.resources.total)}
-            detail={`${stats.resources.published} published · ${stats.resources.pdfs} PDFs`}
-          />
-          <StatCard
-            label="Video opens today"
-            value={String(stats.authorizedVideoOpensToday)}
-            detail="Authorized access grants"
-          />
-          <StatCard
-            label="Video opens total"
-            value={String(stats.authorizedVideoOpensTotal)}
-            detail="All time"
-          />
-        </div>
-      )}
-
-      {!stats && !error && <p className="text-white/40 text-sm">Loading admin statistics…</p>}
+function Dashboard() {
+  const { value, error } = useLoad(admin.statistics);
+  if (error) return <Problem error={error} />;
+  if (!value) return <Loading>Loading statistics…</Loading>;
+  const metrics = [
+    ["Total users", value.totalUsers], ["Daily active users", value.dailyActiveUsers],
+    ["Pending accounts", value.pendingUsers], ["Approved accounts", value.approvedUsers], ["Banned accounts", value.bannedUsers],
+    ["Authorized video opens today", value.authorizedVideoOpensToday], ["Authorized video opens, all time", value.authorizedVideoOpensTotal],
+    ["Resources", value.resources.total], ["Videos", value.resources.videos], ["PDFs", value.resources.pdfs],
+    ["Published resources", value.resources.published],
+  ];
+  return <>
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      {metrics.map(([label, number]) => <dl key={label} className="nl-panel">
+        <dt className="break-words text-sm text-white/75">{label}</dt>
+        <dd className="mt-2 text-2xl font-bold text-[#C8A45D]">{Number(number).toLocaleString("en")}</dd>
+      </dl>)}
     </div>
-  );
+    <p className="text-sm text-white/65">Authorized video opens count grants to open a video. Activity is reported by the backend reporting day.</p>
+  </>;
 }
 
-function StatCard({ label, value, detail }: { label: string; value: string; detail: string }) {
-  return (
-    <div className="border border-white/10 rounded-xl p-5 bg-[#111]">
-      <p className="text-white/50 text-xs uppercase tracking-wider">{label}</p>
-      <p className="text-2xl font-bold text-[#C8A45D] mt-2">{value}</p>
-      <p className="text-white/40 text-xs mt-1">{detail}</p>
+function ConfirmDialog({ title, confirm, cancel }: { title: string; confirm: () => void; cancel: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => { if (element?.open) element.close(); };
+  }, []);
+  return <dialog ref={dialog} aria-labelledby="confirm-action" onCancel={cancel}
+    className="nl-panel fixed inset-0 m-auto w-[calc(100%-2rem)] max-w-md text-white backdrop:bg-black/70">
+    <h3 id="confirm-action" className="mb-3 break-words font-semibold">{title}</h3>
+    <div className="flex flex-wrap gap-2">
+      <button className="nl-button" onClick={confirm}>Confirm</button>
+      <button className="nl-button" autoFocus onClick={cancel}>Cancel</button>
     </div>
-  );
+  </dialog>;
+}
+
+type Mutation = { title: string; run: () => Promise<unknown>; message: string };
+function useMutation() {
+  const [revision, setRevision] = useState(0);
+  const [operation, setOperation] = useState<Mutation>();
+  const [error, setError] = useState<Error>();
+  const [success, setSuccess] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function run(next: Mutation) {
+    setOperation(undefined);
+    setError(undefined);
+    setSuccess("");
+    setBusy(true);
+    try {
+      await next.run();
+      setSuccess(next.message);
+      setRevision((value) => value + 1);
+      return true;
+    } catch (failure) {
+      setError(failure as Error);
+      return false;
+    } finally { setBusy(false); }
+  }
+
+  return { revision, busy, run, confirm: setOperation, notice: <>
+    {error && <Problem error={error} />}
+    {success && <p role="status" className="text-emerald-200">{success}</p>}
+    {operation && <ConfirmDialog title={operation.title} confirm={() => void run(operation)} cancel={() => setOperation(undefined)} />}
+  </> };
+}
+
+function Users() {
+  const [q, search] = useState("");
+  const [page, change] = useState(1);
+  const action = useMutation();
+  const { user } = useSession();
+  const load = useCallback((signal: AbortSignal) => {
+    void action.revision;
+    return admin.users(q, page, signal);
+  }, [q, page, action.revision]);
+  const { value, error } = useLoad(load, 220);
+
+  return <>
+    <label className="nl-label max-w-md">Search users
+      <input className="nl-input" type="search" maxLength={200} value={q} onChange={(event) => { search(event.target.value); change(1); }} />
+    </label>
+    {action.notice}
+    {error ? <Problem error={error} /> : !value ? <Loading>Loading users…</Loading> : <>
+      {!value.items.length && <p role="status">No matching users.</p>}
+      <ul className="space-y-3">{value.items.map((row) => {
+        const status = row.status;
+        const mutations = status === "banned" ? [["Unban", "approved"]] : status === "pending_eligibility" || status === "authenticated" ?
+          [["Approve", "approved"], ["Ban", "banned"]] : [["Revoke approval", "pending_eligibility"], ["Ban", "banned"]];
+        return <li className="nl-panel flex flex-wrap items-center justify-between gap-3" key={row.id}>
+          <div className="min-w-0">
+            <p className="break-words font-semibold">{row.fullName}</p>
+            <p className="break-all text-sm text-white/70">{row.email}</p>
+            <p className="text-sm capitalize text-[#C8A45D]">{status.replaceAll("_", " ")}</p>
+          </div>
+          {row.id !== user?.id && <div className="flex flex-wrap gap-2">{mutations.map(([label, next]) =>
+            <button key={next} className="nl-button" disabled={action.busy} onClick={() => action.confirm({
+              title: label + " for " + row.email + "?",
+              run: () => admin.status(row.id, next), message: "Account status updated.",
+            })}>{label}</button>)}</div>}
+        </li>;
+      })}</ul>
+      <Pagination result={value} change={change} />
+    </>}
+  </>;
+}
+
+function Eligibility() {
+  const action = useMutation();
+  const load = useCallback((signal: AbortSignal) => {
+    void action.revision;
+    return admin.eligible(signal);
+  }, [action.revision]);
+  const { value, error } = useLoad(load);
+  const [email, setEmail] = useState("");
+  const [note, setNote] = useState("");
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    if (await action.run({ title: "", run: () => admin.allow(email.trim(), note.trim()), message: "Google eligibility saved." })) {
+      setEmail(""); setNote("");
+    }
+  }
+
+  return <>
+    <p className="text-sm text-white/75">Removing eligibility leaves existing approvals in place.
+      To revoke an approval, use <Link className="text-[#C8A45D] underline" to="/admin?tab=users">Users</Link>.</p>
+    <form className="nl-panel grid gap-3 sm:grid-cols-2" onSubmit={(event) => void submit(event)}>
+      <label className="nl-label">Google account email<input className="nl-input" type="email" maxLength={320} required value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+      <label className="nl-label">Note (optional)<input className="nl-input" maxLength={500} value={note} onChange={(event) => setNote(event.target.value)} /></label>
+      <button className="nl-button justify-self-start" disabled={action.busy}>Add eligible account</button>
+    </form>
+    {action.notice}
+    {error ? <Problem error={error} /> : !value ? <Loading /> : <>
+      {!value.items.length && <p role="status">No eligible accounts.</p>}
+      <ul className="space-y-2">{value.items.map((item) => <li className="nl-panel flex flex-wrap items-center justify-between gap-2" key={item.id}>
+        <div className="min-w-0"><p className="break-all font-semibold">{item.email}</p>{item.note && <p className="break-words text-sm text-white/75">{item.note}</p>}</div>
+        <button className="nl-button" disabled={action.busy} onClick={() => action.confirm({
+          title: "Remove eligibility for " + item.email + "?",
+          run: () => admin.remove(item.email), message: "Google eligibility removed.",
+        })}>Remove</button>
+      </li>)}</ul>
+    </>}
+  </>;
+}
+
+function Resources() {
+  const action = useMutation();
+  const [q, search] = useState("");
+  const [page, change] = useState(1);
+  const load = useCallback((signal: AbortSignal) => {
+    void action.revision;
+    return admin.resources(q, page, signal);
+  }, [q, page, action.revision]);
+  const { value, error } = useLoad(load, 220);
+
+  return <>
+    <label className="nl-label max-w-md">Search resources
+      <input className="nl-input" type="search" maxLength={200} value={q} onChange={(event) => { search(event.target.value); change(1); }} />
+    </label>
+    {action.notice}
+    {error ? <Problem error={error} /> : !value ? <Loading /> : <>
+      {!value.items.length && <p role="status">No matching resources.</p>}
+      <ul className="grid gap-3 lg:grid-cols-2">{value.items.map((item) => {
+        const title = item.japanese_title || item.english_title || item.public_resource_code;
+        return <li key={item.public_resource_code} className="nl-panel space-y-2">
+          <p className="break-words font-semibold">{title}</p>
+          <p className="break-all text-xs text-white/70">{item.public_resource_code}</p>
+          <p className="text-sm">Review · {item.review_status.replaceAll("_", " ")}</p>
+          <p className="text-sm">{item.is_published ? "Published" : "Unpublished"} · {item.publication_eligible ? "Eligible" : "Ineligible"}</p>
+          {item.resource_type === "pdf" && <p className="text-sm">PDF · {item.pdf_open_status || "Open status unavailable"}
+            {item.repair_on_open && " · Repair on open"}{item.has_open_error && " · Open error flagged"}</p>}
+          {(item.is_published || item.publication_eligible) && <button className="nl-button" disabled={action.busy} onClick={() => action.confirm({
+            title: (item.is_published ? "Unpublish " : "Publish ") + item.public_resource_code + "?",
+            run: () => admin.publish(item.public_resource_code, !item.is_published), message: "Publication state updated.",
+          })}>{item.is_published ? "Unpublish" : "Publish"}</button>}
+        </li>;
+      })}</ul>
+      <Pagination result={value} change={change} />
+    </>}
+  </>;
+}
+
+function Audit() {
+  const [page, change] = useState(1);
+  const load = useCallback((signal: AbortSignal) => admin.audit(page, signal), [page]);
+  const { value, error } = useLoad(load);
+  if (error) return <Problem error={error} />;
+  if (!value) return <Loading />;
+  return <>
+    {!value.items.length && <p role="status">No audit events yet.</p>}
+    <ul className="space-y-2">{value.items.map((event) => <li key={event.id} className="nl-panel grid gap-1 sm:grid-cols-3">
+      <p className="break-all font-semibold">{event.action}</p>
+      <p className="break-all text-sm text-white/75">{event.resource || "—"}</p>
+      <time dateTime={event.createdAt} className="text-sm text-white/75">{new Date(event.createdAt).toLocaleString("en", { timeZone: "Asia/Tokyo", timeZoneName: "short" })}</time>
+    </li>)}</ul>
+    <Pagination result={value} change={change} />
+  </>;
+}
+
+function ControlPanel() {
+  const [params] = useSearchParams();
+  const current = tabs.find(([tab]) => tab === params.get("tab"))?.[0] ?? "overview";
+  const section = { overview: Dashboard, users: Users, eligibility: Eligibility, resources: Resources, audit: Audit };
+  const Screen = section[current];
+
+  return <PageFrame title="Admin control panel">
+    <nav aria-label="Admin sections" className="flex flex-wrap gap-2">
+      {tabs.map(([tab, name]) => <Link key={tab} className="nl-button aria-[current=page]:bg-[#C8A45D]/20"
+        aria-current={tab === current ? "page" : undefined} to={"/admin?tab=" + tab}>{name}</Link>)}
+    </nav>
+    <h2 className="text-lg font-semibold">{tabs.find(([tab]) => tab === current)?.[1]}</h2>
+    <Screen />
+  </PageFrame>;
+}
+
+export default function AdminPage() {
+  return <RequireAccount admin><ControlPanel /></RequireAccount>;
 }

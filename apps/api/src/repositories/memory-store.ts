@@ -95,6 +95,8 @@ export function searchPublished(
     type?: string;
     level?: string;
     category?: string;
+    subcategory?: string;
+    course?: string;
     onlyPublished: boolean;
   },
 ) {
@@ -108,9 +110,11 @@ export function searchPublished(
       return false;
     }
     if (opts.category && r.category !== opts.category) return false;
+    if (opts.subcategory && r.subcategory !== opts.subcategory) return false;
+    if (opts.course && r.course?.slug !== opts.course && r.source_lesson?.course_slug !== opts.course) return false;
     if (!q) return true;
     const terms = s.searchTerms.get(r.resource_id) || [];
-    return terms.some((t) => t.includes(q) || t.includes(qc) || q.includes(t));
+    return terms.some((t) => t.includes(q) || t.includes(qc));
   });
   const total = filtered.length;
   const start = (opts.page - 1) * opts.pageSize;
@@ -122,6 +126,12 @@ export function searchPublished(
     total,
     totalPages: Math.max(1, Math.ceil(total / opts.pageSize)),
   };
+}
+
+export function syntheticDownloadAvailable(resource: ResourceRecord) {
+  return resource.download_allowed === true &&
+    resource.is_published && resource.publication_eligible &&
+    resource.distribution_rights_status === "verified_approved" && resource.review_status !== "pending_review";
 }
 
 export function publicResourceView(r: ResourceRecord) {
@@ -144,6 +154,7 @@ export function publicResourceView(r: ResourceRecord) {
     distribution_rights_status: r.distribution_rights_status,
     publication_eligible: r.publication_eligible,
     is_published: r.is_published,
+    download_available: syntheticDownloadAvailable(r),
     storage_provider: r.storage_provider === "synthetic" ? "synthetic" : r.storage_provider,
     // Explicitly omit private storage references
   };

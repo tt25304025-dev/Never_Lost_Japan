@@ -1,45 +1,27 @@
-import { motion } from "framer-motion";
+
+import { useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Search, SlidersHorizontal } from "lucide-react";
 
-export default function SearchBar() {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.5, delay: 0.2 }}
-      className="px-4 pt-2 pb-3"
-    >
-      <div className="relative group">
-        {/* Search Container */}
-        <div className="flex items-center gap-3 px-4 py-3 rounded-[30px] glass-card transition-all duration-300 group-focus-within:border-[rgba(193,18,31,0.3)] group-focus-within:shadow-[0_0_20px_rgba(193,18,31,0.15)]">
-          {/* Search Icon */}
-          <Search
-            className="w-5 h-5 text-[#C1121F] flex-shrink-0 opacity-80"
-            strokeWidth={2}
-          />
-
-          {/* Input */}
-          <input
-            type="text"
-            placeholder="Search videos, PDFs, people, topics..."
-            className="flex-1 bg-transparent text-[14px] text-white/90 placeholder:text-white/30 outline-none font-light tracking-wide"
-            id="search-input"
-          />
-
-          {/* Filter Icon */}
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            className="w-8 h-8 flex items-center justify-center rounded-lg"
-            aria-label="Search filters"
-            id="search-filter-btn"
-          >
-            <SlidersHorizontal
-              className="w-[18px] h-[18px] text-white/40"
-              strokeWidth={1.8}
-            />
-          </motion.button>
-        </div>
-      </div>
-    </motion.div>
-  );
+export default function SearchBar({ level, className = "px-4 pt-2 pb-3" }: { level?: string; className?: string }) {
+  const [query, setQuery] = useState("");
+  const navigate = useNavigate();
+  function submit() {
+    const params = new URLSearchParams();
+    if (query.trim()) params.set("q", query.trim());
+    if (level) params.set("level", level);
+    navigate("/search" + (params.size ? "?" + params : ""));
+  }
+  return <div className={className}>
+    <form role="search" onSubmit={(event) => { event.preventDefault(); submit(); }}
+      className="glass-card flex items-center gap-2 rounded-[30px] px-4 focus-within:border-[#C1121F]/50">
+      <Search className="h-5 w-5 shrink-0 text-[#E34B54]" aria-hidden="true" />
+      <input className="min-h-11 min-w-0 flex-1 bg-transparent text-sm text-white placeholder:text-white/60" type="search"
+        aria-label={level ? "Search JLPT " + level : "Search catalogue"} placeholder={level ? "Search JLPT " + level + "…" : "Search videos and PDFs…"}
+        maxLength={200} value={query} onChange={(event) => setQuery(event.target.value)} />
+      <button type="submit" aria-label={query.trim() ? "Search" : "Search filters"} className="grid min-h-11 min-w-11 place-items-center text-white/70">
+        <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
+      </button>
+    </form>
+  </div>;
 }

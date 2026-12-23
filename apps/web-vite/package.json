@@ -4,23 +4,27 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "node init && vite",
-    "build": "node init && tsc --noEmit && vite build",
-    "preview": "vite preview"
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test:e2e": "playwright test",
+    "build:test": "tsc --noEmit && vite build --mode local-test --outDir dist-test",
+    "preview:test": "vite preview --outDir dist-test --host 127.0.0.1 --port 4173 --strictPort"
   },
   "dependencies": {
     "framer-motion": "^12.40.0",
     "lucide-react": "^1.18.0",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "react-router-dom": "^7.9.6",
-    "video.js": "^8.21.0"
+    "react-router-dom": "^7.9.6"
   },
   "devDependencies": {
+    "@playwright/test": "1.65.2",
     "@tailwindcss/postcss": "^4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "@types/video.js": "^7.3.58",
     "@vitejs/plugin-react": "^5.1.0",
     "tailwindcss": "^4",
     "typescript": "^5",

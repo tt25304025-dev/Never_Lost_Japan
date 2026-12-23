@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
+import { useCallback } from "react";
 import { motion } from "framer-motion";
-import { Link } from "react-router-dom";
-import { Bookmark } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
+import { useLoad } from "@/lib/useLoad";
+import { Loading, Problem } from "@/components/PageFrame";
 import { fetchJlptLevel, type JlptCourse } from "@/lib/api";
 
 function SingleLessonCard({
@@ -32,7 +34,7 @@ function SingleLessonCard({
         <div className="flex p-3 gap-3 relative z-10">
           <div className="relative w-[100px] shrink-0 flex flex-col items-center">
             <div className="relative w-full h-[85px] rounded-[16px] overflow-hidden border-2 border-[#1B5E20] bg-black">
-              <img src={course.image} alt={course.title} className="absolute inset-0 w-full h-full object-cover" />
+              <img src={`/images/japanese/nihongo-mori/jlpt-${level.toLowerCase()}.png`} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
               <div className="absolute inset-x-0 bottom-0 h-6 bg-gradient-to-t from-black/80 to-transparent" />
             </div>
           </div>
@@ -53,10 +55,10 @@ function SingleLessonCard({
               className="px-1.5 py-0.5 rounded text-[10px] font-bold text-black"
               style={{ background: "#C8A45D" }}
             >
-              {course.lessonCount}回
+              {course.lessonCount} lessons
             </div>
             <motion.div whileTap={{ scale: 0.9 }} className="p-1">
-              <Bookmark className="w-5 h-5 text-[#C8A45D]" strokeWidth={1.5} />
+              <ChevronRight aria-hidden="true" className="w-5 h-5 text-[#C8A45D]" strokeWidth={1.5} />
             </motion.div>
           </div>
         </div>
@@ -68,39 +70,16 @@ function SingleLessonCard({
 type Props = { level?: string };
 
 export default function LessonCardJlpt({ level = "N3" }: Props) {
-  const [courses, setCourses] = useState<JlptCourse[]>([]);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetchJlptLevel(level)
-      .then((data) => setCourses(data.courses))
-      .catch((e) => setError(e.message));
-  }, [level]);
-
-  if (error) {
-    return (
-      <div className="px-4 py-6 text-center text-red-400 text-sm">
-        Could not load courses. Is the backend running on port 4000?
-      </div>
-    );
-  }
-
-  if (!courses.length) {
-    return <div className="px-4 py-6 text-center text-white/40 text-sm">Loading courses...</div>;
-  }
-
-  return (
-    <motion.section
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.5, delay: 0.35 }}
-      className="px-4 mb-6"
-    >
-      <div className="space-y-0">
-        {courses.map((course, index) => (
-          <SingleLessonCard key={course.slug} course={course} index={index} level={level} />
-        ))}
-      </div>
-    </motion.section>
-  );
+  const [params] = useSearchParams();
+  const subject = params.get("subject")?.toLowerCase();
+  const load = useCallback((signal: AbortSignal) => fetchJlptLevel(level, signal), [level]);
+  const { value, error } = useLoad(load);
+  if (error) return <div className="px-4"><Problem error={error} /></div>;
+  if (!value) return <div className="px-4"><Loading>Loading courses…</Loading></div>;
+  const courses = value.courses.filter((course) => !subject || course.slug.toLowerCase().includes(subject)
+    || course.title.toLowerCase().includes(subject));
+  return <section className="px-4 pb-6" id="course-list" aria-label={level + " courses"}>
+    {!courses.length && <p className="nl-panel text-white/75">No courses are available for this subject.</p>}
+    {courses.map((course, index) => <SingleLessonCard key={course.slug} course={course} index={index} level={level} />)}
+  </section>;
 }

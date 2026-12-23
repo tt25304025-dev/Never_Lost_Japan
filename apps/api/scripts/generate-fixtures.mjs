@@ -143,6 +143,7 @@ const publishedMocks = mock.map((m) => ({
   distribution_rights_status: "verified_approved",
   publication_eligible: true,
   is_published: true,
+  download_allowed: true,
   storage_provider: "synthetic",
   has_storage_ref: true,
   source_lesson:
@@ -186,6 +187,7 @@ publishedMocks.push({
   distribution_rights_status: "verified_approved",
   publication_eligible: true,
   is_published: true,
+  download_allowed: true,
   storage_provider: "synthetic",
   has_storage_ref: true,
   source_lesson: null,

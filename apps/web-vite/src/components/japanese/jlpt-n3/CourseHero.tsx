@@ -6,10 +6,12 @@ export default function CourseHeroN3() {
   const [videoCount, setVideoCount] = useState<number | undefined>();
 
   useEffect(() => {
-    fetchJlptLevel("N3").then((data) => {
+    const controller = new AbortController();
+    fetchJlptLevel("N3", controller.signal).then((data) => {
       const total = data.courses.reduce((sum, c) => sum + (c.videoCount ?? 0), 0);
-      setVideoCount(total);
-    });
+      if (!controller.signal.aborted) setVideoCount(total);
+    }).catch(() => {});
+    return () => controller.abort();
   }, []);
 
   return (

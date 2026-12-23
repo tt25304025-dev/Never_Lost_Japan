@@ -1,133 +1,142 @@
-import { authFetch } from "@/lib/auth";
 
-const API_BASE = import.meta.env.VITE_API_URL ?? "";
+import { apiUrl, request, type AuthUser } from "./auth";
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    cache: "no-store",
-  });
-  if (!res.ok) {
-    throw new Error(`API ${path} failed: ${res.status}`);
-  }
-  return res.json() as Promise<T>;
+export class ApiError extends Error {
+  constructor(public status: number, public code: string, message: string) { super(message); }
 }
 
-export type JlptCourse = {
-  slug: string;
-  title: string;
-  lessonCount: number;
-  videoCount: number;
-  image: string;
-};
+async function checked(response: Response) {
+  if (response.ok) return response;
+  const payload = await response.json().catch(() => null);
+  const code = payload?.error?.code ?? "REQUEST_FAILED";
+  const messages: Record<number, string> = {
+    400: "Check the supplied values and try again.",
+    401: "Sign in to continue. Your session may have expired.",
+    403: "You do not have access to this page or resource.",
+    404: "This page or resource could not be found.",
+    429: "Too many requests. Wait a moment and try again.",
+  };
+  const detail = response.status === 400 && code !== "VALIDATION" ? payload?.error?.message : undefined;
+  throw new ApiError(response.status, code, detail ?? messages[response.status] ?? "The service is temporarily unavailable.");
+}
 
-export type JlptLevelResponse = {
-  level: string;
-  courses: JlptCourse[];
-};
+async function api<T>(path: string, init?: RequestInit, authenticated = false): Promise<T> {
+  return (await checked(await request(path, init, authenticated))).json() as Promise<T>;
+}
 
+function query(path: string, filters: Record<string, string | number | undefined>) {
+  const params = new URLSearchParams(Object.entries(filters).filter(([, v]) => v !== undefined && v !== "")
+    .map(([key, value]) => [key, String(value)]));
+  return params.size ? path + "?" + params.toString() : path;
+}
+const v1 = "/api/v1";
+const key = encodeURIComponent;
+
+export type JlptCourse = { slug: string; title: string; lessonCount: number; videoCount: number; image: string };
+export type JlptLevelResponse = { level: string; courses: JlptCourse[] };
 export type CourseLesson = {
-  lessonId: number;
-  numberStr: string;
-  title: string;
-  displayTitle: string;
-  hasVideo: boolean;
-  sortOrder: number;
+  lessonId: number; numberStr: string; title: string; displayTitle: string; hasVideo: boolean;
+  sortOrder: number; resourceCode: string;
 };
-
-export type CourseSection = {
-  id: string;
-  title: string;
-  lessons: CourseLesson[];
-};
-
-export type CourseResponse = {
-  level: string;
-  courseSlug: string;
-  courseTitle: string;
-  sections: CourseSection[];
-};
-
+export type CourseSection = { id: string; title: string; lessons: CourseLesson[] };
+export type CourseResponse = { level: string; courseSlug: string; courseTitle: string; sections: CourseSection[] };
 export type LessonResponse = {
-  level: string;
-  courseSlug: string;
-  courseTitle: string;
-  lessonId: number;
-  title: string;
-  numberStr: string;
-  sectionId: string;
-  sectionTitle: string;
-  hasVideo: boolean;
-  videoUrl: string | null;
+  level: string; courseSlug: string; courseTitle: string; lessonId: number; title: string;
+  numberStr: string; sectionId: string; sectionTitle: string; hasVideo: boolean; resourceCode: string; isPublished: boolean; downloadAvailable?: boolean;
 };
-
 export type ResourceSummary = {
   public_resource_code: string;
   english_title: string | null;
   japanese_title: string | null;
-  resource_type: string;
+  resource_type: "video" | "pdf";
   jlpt_level: string | null;
+  jlpt_levels: string[];
   category: string | null;
+  subcategory: string | null;
+  course: { slug: string; title: string | null } | null;
+  is_published: boolean;
+  download_available?: boolean;
+  publication_eligible: boolean;
+  review_status: string;
+  repair_on_open?: boolean;
+  has_open_error?: boolean;
+  pdf_open_status?: string;
 };
-
-export function resourceTitle(r: ResourceSummary) {
-  return r.english_title || r.japanese_title || r.public_resource_code;
-}
-
-export type Paginated<T> = {
-  items: T[];
-  page: number;
-  pageSize: number;
-  total: number;
+export const resourceTitle = (r: ResourceSummary) => r.japanese_title || r.english_title || r.public_resource_code;
+export type Paginated<T> = { items: T[]; page: number; pageSize: number; total: number; totalPages: number };
+export type Filters = {
+  q?: string; type?: string; level?: string; category?: string; subcategory?: string; course?: string;
+  page?: number; pageSize?: number;
 };
-
+export type Facets = {
+  categories: { category: string; subcategory: string | null }[];
+  courses: { slug: string; title: string | null; level: string | null }[];
+};
 export type AdminStatistics = {
-  totalUsers: number;
-  dailyActiveUsers: number;
-  authorizedVideoOpensToday: number;
-  authorizedVideoOpensTotal: number;
-  resources: {
-    total: number;
-    published: number;
-    videos: number;
-    pdfs: number;
-  };
+  totalUsers: number; dailyActiveUsers: number; authorizedVideoOpensToday: number; authorizedVideoOpensTotal: number;
+  pendingUsers: number; approvedUsers: number; bannedUsers: number;
+  resources: { total: number; published: number; videos: number; pdfs: number };
+};
+type Eligible = { id: string; email: string; note: string | null; createdAt: string };
+type Audit = { id: string; action: string; resource: string | null; createdAt: string };
+
+export const fetchJlptLevel = (level: string, signal?: AbortSignal) =>
+  api<JlptLevelResponse>("/api/jlpt/" + key(level), { signal });
+export const fetchCourse = (level: string, slug: string, signal?: AbortSignal) =>
+  api<CourseResponse>("/api/course/" + key(level) + "/" + key(slug), { signal });
+export const fetchLesson = (level: string, slug: string, id: number, signal?: AbortSignal) =>
+  api<LessonResponse>("/api/lesson/" + key(level) + "/" + key(slug) + "/" + id, { signal });
+export const searchResources = (filters: Filters, signal?: AbortSignal) =>
+  api<Paginated<ResourceSummary>>(query(v1 + "/search", filters), { signal });
+export const fetchFacets = (type?: string, signal?: AbortSignal) =>
+  api<Facets>(query(v1 + "/resource-filters", { type }), { signal });
+export const fetchResource = (code: string, signal?: AbortSignal) =>
+  api<ResourceSummary>(v1 + "/resources/" + key(code), { signal });
+export const fetchCurrentUser = async (signal?: AbortSignal) => {
+  try { return (await api<{ user: AuthUser }>(v1 + "/me", { signal }, true)).user; }
+  catch (err) { if (err instanceof ApiError && err.status === 401) return null; throw err; }
 };
 
-/** Legacy Express-compatible catalogue endpoints */
-export function fetchJlptLevel(level: string) {
-  return apiFetch<JlptLevelResponse>(`/api/jlpt/${level}`);
+export const admin = {
+  statistics: (signal?: AbortSignal) => api<AdminStatistics>(v1 + "/admin/statistics", { signal }, true),
+  users: (q: string, page: number, signal?: AbortSignal) => api<Paginated<AuthUser>>(query(v1 + "/admin/users", { q, page }), { signal }, true),
+  status: (id: string, status: string) => api(v1 + "/admin/users/" + key(id) + "/status", { method: "PATCH", body: JSON.stringify({ status }) }, true),
+  eligible: (signal?: AbortSignal) => api<{ items: Eligible[] }>(v1 + "/admin/eligible-accounts", { signal }, true),
+  allow: (email: string, note: string) => api(v1 + "/admin/eligible-accounts", { method: "POST", body: JSON.stringify({ email, note }) }, true),
+  remove: (email: string) => api(v1 + "/admin/eligible-accounts/" + key(email), { method: "DELETE" }, true),
+  resources: (q: string, page: number, signal?: AbortSignal) => api<Paginated<ResourceSummary>>(query(v1 + "/admin/resources", { q, page }), { signal }, true),
+  publish: (code: string, is_published: boolean) => api(v1 + "/admin/resources/" + key(code) + "/publication", { method: "PATCH", body: JSON.stringify({ is_published }) }, true),
+  audit: (page: number, signal?: AbortSignal) => api<Paginated<Audit>>(query(v1 + "/admin/audit", { page }), { signal }, true),
+};
+
+export async function mediaSource(code: string, operation: "watch" | "read" | "download", signal?: AbortSignal) {
+  const path = v1 + "/resources/" + key(code);
+  const grant = await api<{ allowed: boolean; capability?: { kind: string; url?: string; expiresInSeconds?: number } }>(
+    operation === "download" ? path + "/download" : query(path + "/access", { op: operation }), { signal }, true,
+  );
+  if (!grant.allowed || !grant.capability?.url) throw new Error("Media is currently unavailable.");
+  const url = apiUrl(grant.capability.url);
+  if (url.username || url.password || (url.protocol !== "https:" && url.origin !== apiUrl("/").origin)) {
+    throw new Error("The media address could not be verified.");
+  }
+  if (grant.capability.kind !== "synthetic_url") {
+    return { url: url.href, expiresInSeconds: grant.capability.expiresInSeconds ?? 0, release() {} };
+  }
+  const blob = await (await checked(await request(url.href, { signal }, true))).blob();
+  const objectUrl = URL.createObjectURL(blob);
+  return { url: objectUrl, expiresInSeconds: 0, release: () => URL.revokeObjectURL(objectUrl) };
 }
 
-export function fetchCourse(level: string, courseSlug: string) {
-  return apiFetch<CourseResponse>(`/api/course/${level}/${courseSlug}`);
-}
-
-export function fetchLesson(level: string, courseSlug: string, lessonId: number) {
-  return apiFetch<LessonResponse>(`/api/lesson/${level}/${courseSlug}/${lessonId}`);
-}
-
-/** v1 API helpers (same-origin `/api/v1`) */
-export function fetchSearch(q: string, page = 1, pageSize = 20) {
-  const params = new URLSearchParams({
-    q,
-    page: String(page),
-    pageSize: String(pageSize),
-  });
-  return apiFetch<Paginated<ResourceSummary>>(`/api/v1/search?${params}`);
-}
-
-export function fetchPdfLibrary(page = 1, pageSize = 24) {
-  const params = new URLSearchParams({
-    page: String(page),
-    pageSize: String(pageSize),
-  });
-  return apiFetch<Paginated<ResourceSummary>>(`/api/v1/pdfs?${params}`);
-}
-
-export function fetchAdminStatistics() {
-  return authFetch("/api/v1/admin/statistics").then(async (res) => {
-    if (!res.ok) throw new Error(`Admin stats failed: ${res.status}`);
-    return res.json() as Promise<AdminStatistics>;
-  });
+export async function renewMediaSource(code: string, currentUrl: string, signal?: AbortSignal) {
+  const grant = new URL(currentUrl, apiUrl("/").origin).searchParams.get("grant");
+  if (!grant) return mediaSource(code, "watch", signal);
+  const renewed = await api<{ allowed: boolean; capability?: { url?: string; expiresInSeconds?: number } }>(
+    query(v1 + "/resources/" + key(code) + "/capability/renew", { grant }), { signal }, true,
+  );
+  if (!renewed.allowed || !renewed.capability?.url) throw new Error("Media is currently unavailable.");
+  const url = apiUrl(renewed.capability.url);
+  if (url.username || url.password || (url.protocol !== "https:" && url.origin !== apiUrl("/").origin)) {
+    throw new Error("The media address could not be verified.");
+  }
+  return { url: url.href, expiresInSeconds: renewed.capability.expiresInSeconds ?? 0, release() {} };
 }

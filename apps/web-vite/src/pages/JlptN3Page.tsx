@@ -13,7 +13,7 @@ export default function JLPTN3Page() {
         <JLPTHeader level="N3" subtitle="Intermediate Level" />
         <main className="pt-[80px] pb-[100px]">
           <CourseHeroN3 />
-          <SearchBar />
+          <SearchBar level="N3" />
           <LessonFilter />
           <LessonCardJlpt level="N3" />
         </main>

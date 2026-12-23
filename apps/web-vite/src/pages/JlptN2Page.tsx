@@ -17,7 +17,7 @@ export default function JLPTN2Page() {
             subtitle="Upper Intermediate Level"
             thumbnail="/images/japanese/nihongo-mori/jlpt-n2.png"
           />
-          <SearchBar />
+          <SearchBar level="N2" />
           <LessonFilter />
           <LessonCardJlpt level="N2" />
         </main>

@@ -1,5 +1,6 @@
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
-import { Video, FileText, Star, Plus } from "lucide-react";
+import { Video, Plus } from "lucide-react";
 
 type CourseHeroProps = {
   level?: string;
@@ -61,35 +62,13 @@ export default function CourseHero({
               Complete JLPT {level} lessons including grammar, kanji, vocabulary, reading and listening.
             </p>
 
-            {/* Stats Row */}
-            <div className="flex items-center gap-4 mb-3">
-              <div className="flex flex-col items-center">
-                <div className="flex items-center gap-1">
-                  <Video className="w-3.5 h-3.5 text-[#C8A45D]" strokeWidth={2} />
-                  <span className="text-[13px] font-bold text-white">{videoCount ?? 68}</span>
-                </div>
-                <span className="text-[9px] text-[#C8A45D] font-medium mt-0.5">Videos</span>
-              </div>
-              <div className="flex flex-col items-center">
-                <div className="flex items-center gap-1">
-                  <FileText className="w-3.5 h-3.5 text-[#C8A45D]" strokeWidth={2} />
-                  <span className="text-[13px] font-bold text-white">8</span>
-                </div>
-                <span className="text-[9px] text-[#C8A45D] font-medium mt-0.5">PDFs</span>
-              </div>
-              <div className="flex flex-col items-center">
-                <div className="flex items-center gap-1">
-                  <Star className="w-3.5 h-3.5 text-[#C8A45D] fill-[#C8A45D]" strokeWidth={0} />
-                  <span className="text-[13px] font-bold text-white">4.8</span>
-                </div>
-                <span className="text-[9px] text-[#C8A45D] font-medium mt-0.5">Rating</span>
-              </div>
-            </div>
-            
+            {videoCount !== undefined && <p className="mb-3 flex items-center gap-2 text-sm text-[#D4B76A]">
+              <Video className="h-4 w-4" aria-hidden="true" /> {videoCount} videos
+            </p>}
+
             {/* Action Buttons */}
             <div className="flex gap-2">
-              <motion.button
-                whileTap={{ scale: 0.95 }}
+              <Link to="/japanese/nihongo-mori"
                 className="flex-1 flex items-center justify-center gap-1.5 py-[6px] rounded-full text-[10px] font-medium text-[#C1121F]"
                 style={{
                   background: "transparent",
@@ -97,11 +76,10 @@ export default function CourseHero({
                 }}
               >
                 <img src="/images/japanese/nihongo-mori/hero.png" width={12} height={12} alt="logo" className="rounded-full" />
-                Follow
-              </motion.button>
+                Browse courses
+              </Link>
 
-              <motion.button
-                whileTap={{ scale: 0.95 }}
+              <Link to="/library/pdfs"
                 className="flex-1 flex items-center justify-center gap-1.5 py-[6px] rounded-full text-[10px] font-medium text-[#C8A45D]"
                 style={{
                   background: "transparent",
@@ -109,8 +87,8 @@ export default function CourseHero({
                 }}
               >
                 <Plus className="w-3 h-3 text-[#C8A45D]" strokeWidth={2} />
-                Add PDF
-              </motion.button>
+                PDFs
+              </Link>
             </div>
           </div>
         </div>

@@ -2,11 +2,11 @@ import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 const categories = [
   { image: "/images/Japanese.png", label: "JAPANESE", href: "/japanese" },
-  { image: "/images/Visa.png", label: "VISA", href: undefined },
-  { image: "/images/job.png", label: "JOBS", href: undefined },
-  { image: "/images/school.png", label: "SCHOOLS", href: undefined },
-  { image: "/images/Driving.png", label: "DRIVING", href: undefined },
-  { image: "/images/life.png", label: "LIFE", href: undefined },
+  { image: "/images/Visa.png", label: "VISA", href: "/search?q=visa" },
+  { image: "/images/job.png", label: "JOBS", href: "/search?q=jobs" },
+  { image: "/images/school.png", label: "SCHOOLS", href: "/search?q=school" },
+  { image: "/images/Driving.png", label: "DRIVING", href: "/search?q=driving" },
+  { image: "/images/life.png", label: "LIFE", href: "/search?q=life" },
 ];
 
 const containerVariants = {
@@ -36,13 +36,13 @@ export default function CategorySection() {
         initial="hidden"
         whileInView="visible"
         viewport={{ once: true, margin: "-50px" }}
-        className="flex justify-between gap-1"
+        className="grid grid-cols-6 gap-1"
       >
         {categories.map((cat) => {
           const inner = (
             <>
-              <div className="w-[56px] h-[56px] rounded-full flex items-center justify-center transition-all duration-300 group-hover:shadow-[0_0_20px_rgba(200,164,93,0.2)] group-active:shadow-[0_0_25px_rgba(193,18,31,0.25)] relative overflow-hidden">
-                <img src={cat.image} alt={cat.label} className="absolute inset-0 w-full h-full object-cover" />
+              <div className="h-10 w-10 rounded-full sm:h-14 sm:w-14 flex items-center justify-center transition-all duration-300 group-hover:shadow-[0_0_20px_rgba(200,164,93,0.2)] group-active:shadow-[0_0_25px_rgba(193,18,31,0.25)] relative overflow-hidden">
+                <img src={cat.image} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
               </div>
               <span className="text-[9px] font-medium tracking-wider text-white/55 uppercase text-center leading-tight">
                 {cat.label}

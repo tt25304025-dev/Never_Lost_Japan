@@ -259,3 +259,24 @@
   -webkit-mask-composite: xor;
   pointer-events: none;
 }
+
+/* Shared controls for catalogue, account and administration screens */
+@layer components {
+  .nl-panel { @apply rounded-xl border border-white/10 bg-[#101010] p-4 text-white; }
+  .nl-label { @apply grid min-w-0 gap-1 text-sm font-medium text-white/80; }
+  .nl-input { @apply min-h-11 min-w-0 rounded-lg border border-white/20 bg-[#181818] px-3 text-base text-white; }
+  .nl-button { @apply inline-flex min-h-11 items-center justify-center rounded-lg border border-[#C8A45D]/40 px-3 py-2 text-center text-sm font-medium text-[#D4B76A] hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45; }
+}
+
+:where(a, button, input, select, summary):focus-visible {
+  outline: 2px solid #D4B76A;
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

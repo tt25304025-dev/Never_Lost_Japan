@@ -1,3 +1,5 @@
+import { ZodError } from "zod";
+import { HTTPException } from "hono/http-exception";
 import type { ContentfulStatusCode } from "hono/utils/http-status";
 import type { ApiErrorBody } from "../types";
 
@@ -27,6 +29,9 @@ export function toErrorBody(
   err: unknown,
   requestId: string,
 ): { status: ContentfulStatusCode; body: ApiErrorBody } {
+  if (err instanceof ZodError || err instanceof SyntaxError || (err instanceof HTTPException && err.status === 400)) {
+    return { status: 400, body: { error: { code: "VALIDATION", message: "Invalid request input", requestId } } };
+  }
   if (isAppError(err)) {
     return {
       status: err.status,

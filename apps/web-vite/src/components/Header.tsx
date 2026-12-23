@@ -1,83 +1,49 @@
+
+import { useRef } from "react";
 import { motion } from "framer-motion";
-import { Menu, Bell } from "lucide-react";
+import { Menu, User } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useSession } from "@/lib/session";
+
+const menu = [
+  ["/", "Home"], ["/japanese", "Japanese"], ["/japanese/nihongo-mori", "JLPT courses"],
+  ["/search", "Search resources"], ["/library/pdfs", "PDF library"], ["/account", "Account"],
+];
+
 export default function Header() {
-  return (
-    <motion.header
-      initial={{ y: -20, opacity: 0 }}
-      animate={{ y: 0, opacity: 1 }}
-      transition={{ duration: 0.6, ease: "easeOut" }}
-      className="fixed top-0 left-0 right-0 z-50 glass-strong safe-area-top"
-    >
-      {/* Status bar spacer for mobile */}
-      <div className="h-[env(safe-area-inset-top,0px)]" />
-
-      <div className="flex items-center justify-between px-4 py-3">
-        {/* Left - Hamburger Menu */}
-        <motion.button
-          whileTap={{ scale: 0.9 }}
-          className="w-10 h-10 flex items-center justify-center rounded-xl"
-          aria-label="Open menu"
-          id="header-menu-btn"
-        >
-          <Menu className="w-6 h-6 text-white/90" strokeWidth={1.8} />
-        </motion.button>
-
-        {/* Center - Logo + Brand */}
-        <div className="flex items-center gap-2.5">
-          <div className="relative w-11 h-11 rounded-full overflow-hidden border border-[rgba(200,164,93,0.3)]">
-            <img src="/images/logo.png" alt="NeverLost Japan Logo" className="absolute inset-0 w-full h-full object-cover object-center scale-[1.8]" />
-          </div>
-          <div className="flex items-baseline gap-1.5">
-            <span
-              className="text-[18px] font-bold tracking-wide text-white"
-              style={{ fontFamily: "'Cinzel Decorative', serif" }}
-            >
-              NEVERLOST
-            </span>
-            <span
-              className="text-[18px] font-bold tracking-wider"
-              style={{
-                fontFamily: "'Cinzel', serif",
-                color: "#C1121F",
-              }}
-            >
-              JAPAN
-            </span>
-          </div>
-        </div>
-
-        {/* Right - Notification + Avatar */}
-        <div className="flex items-center gap-3">
-          {/* Notification Bell */}
-          <motion.button
-            whileTap={{ scale: 0.9 }}
-            className="relative w-10 h-10 flex items-center justify-center"
-            aria-label="Notifications"
-            id="header-notifications-btn"
-          >
-            <Bell className="w-[22px] h-[22px] text-white/80" strokeWidth={1.8} />
-            {/* Red Badge */}
-            <span className="absolute top-1 right-1 min-w-[18px] h-[18px] flex items-center justify-center rounded-full bg-[#C1121F] text-[10px] font-bold text-white px-1 border-2 border-[#0B0B0B]">
-              3
-            </span>
-          </motion.button>
-
-          {/* User Avatar */}
-          <motion.button
-            whileTap={{ scale: 0.95 }}
-            className="w-9 h-9 rounded-full overflow-hidden border-2 border-[rgba(200,164,93,0.4)] shadow-[0_0_12px_rgba(200,164,93,0.15)]"
-            aria-label="Profile"
-            id="header-profile-btn"
-          >
-            <div className="w-full h-full bg-gradient-to-br from-[#3D2B1F] to-[#1A1A1A] flex items-center justify-center">
-              <span className="text-[13px] font-semibold text-[#C8A45D]">T</span>
-            </div>
-          </motion.button>
-        </div>
-      </div>
-
-      {/* Subtle red glow line at bottom */}
-      <div className="h-[1px] bg-gradient-to-r from-transparent via-[rgba(193,18,31,0.3)] to-transparent" />
-    </motion.header>
-  );
+  const { user } = useSession();
+  const details = useRef<HTMLDetailsElement>(null);
+  return <motion.header initial={{ opacity: 0 }} animate={{ opacity: 1 }}
+    className="glass-strong safe-area-top fixed inset-x-0 top-0 z-50">
+    <div className="flex items-center justify-between gap-1 px-3 py-3 sm:px-4">
+      <details ref={details} className="relative" onKeyDown={(event) => {
+        if (event.key === "Escape" && details.current) {
+          details.current.open = false;
+          details.current.querySelector("summary")?.focus();
+        }
+      }}>
+        <summary className="grid h-11 w-11 cursor-pointer list-none place-items-center rounded-xl" aria-label="Open menu">
+          <Menu className="h-6 w-6 text-white/90" aria-hidden="true" />
+        </summary>
+        <nav aria-label="Main menu" className="nl-panel absolute top-full left-0 z-10 mt-1 grid w-52 gap-1 shadow-xl">
+          {[...menu, ...(user?.status === "administrator" && user.role === "admin" ? [["/admin", "Admin panel"]] : [])].map(([path, label]) =>
+            <Link className="flex min-h-11 items-center rounded-lg px-2 hover:bg-white/10" to={path} key={path}
+              onClick={() => { if (details.current) details.current.open = false; }}>{label}</Link>)}
+        </nav>
+      </details>
+      <Link to="/" aria-label="NeverLost Japan home" className="flex min-w-0 items-center gap-2">
+        <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full border border-[#C8A45D]/30">
+          <img src="/images/logo.png" alt="" className="absolute inset-0 h-full w-full scale-[1.8] object-cover" />
+        </span>
+        <span className="text-nowrap text-[13px] font-bold tracking-wide sm:text-[18px]" style={{ fontFamily: "'Cinzel Decorative', serif" }}>
+          NEVERLOST <span className="text-[#E34B54]" style={{ fontFamily: "'Cinzel', serif" }}>JAPAN</span>
+        </span>
+      </Link>
+      <Link to={user ? "/account" : "/login"} aria-label={user ? "Account" : "Sign in"}
+        className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#C8A45D]/40 bg-[#251c17] text-[#D4B76A]">
+        {user ? user.fullName.slice(0, 1).toUpperCase() : <User className="h-5 w-5" aria-hidden="true" />}
+      </Link>
+    </div>
+    <div className="h-px bg-gradient-to-r from-transparent via-[#C1121F]/50 to-transparent" />
+  </motion.header>;
 }
