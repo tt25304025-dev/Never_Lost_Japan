@@ -149,6 +149,7 @@ export const admin = {
   remove: (email: string) => api(v1 + "/admin/eligible-accounts/" + key(email), { method: "DELETE" }, true),
   resources: (q: string, page: number, signal?: AbortSignal) => api<Paginated<ResourceSummary>>(query(v1 + "/admin/resources", { q, page }), { signal }, true),
   publish: (code: string, is_published: boolean) => api(v1 + "/admin/resources/" + key(code) + "/publication", { method: "PATCH", body: JSON.stringify({ is_published }) }, true),
+  bulkPublishVideos: () => api<{ publishedCount: number }>(v1 + "/admin/resources/bulk-publish-videos", { method: "POST" }, true),
   audit: (page: number, signal?: AbortSignal) => api<Paginated<Audit>>(query(v1 + "/admin/audit", { page }), { signal }, true),
 };
 

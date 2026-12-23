@@ -136,6 +136,10 @@ export class SupabaseRepository {
     return this.change<ResourceRecord>(actor, "resource.publication", code, { is_published });
   }
 
+  bulkPublishRightsClearedVideos(actor: string) {
+    return this.rpc<{ publishedCount: number }>("nl_bulk_publish_rights_cleared_videos", { actor });
+  }
+
   async eligibleAccounts() {
     return (await this.rpc<EligibleRow[]>("nl_eligible_accounts", {})).map(eligible);
   }

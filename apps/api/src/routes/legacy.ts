@@ -4,6 +4,7 @@ import type { AppVariables } from "../middleware/security";
 import { courseRows } from "./catalogue-context";
 import { z } from "zod";
 import * as catalogue from "../services/catalogue";
+import { isAdminPreviewUser } from "../media/pilot-access";
 
 /** Express-compatible routes used by the existing UI. */
 export const legacy = new Hono<{
@@ -24,34 +25,34 @@ legacy.get("/api/health", async (c) => {
 });
 
 legacy.get("/api/jlpt/:level", async (c) => {
-  const env = c.get("env");
+  const expose = c.get("env").DEV_EXPOSE_CATALOGUE_METADATA || isAdminPreviewUser(c.get("user"));
   return c.json(
-    catalogue.listJlptLevel(c.req.param("level"), env.DEV_EXPOSE_CATALOGUE_METADATA,
+    catalogue.listJlptLevel(c.req.param("level"), expose,
       await courseRows(c, c.req.param("level"))),
   );
 });
 
 legacy.get("/api/course/:level/:courseSlug", async (c) => {
-  const env = c.get("env");
+  const expose = c.get("env").DEV_EXPOSE_CATALOGUE_METADATA || isAdminPreviewUser(c.get("user"));
   return c.json(
     catalogue.getCourse(
       c.req.param("level"),
       c.req.param("courseSlug"),
-      env.DEV_EXPOSE_CATALOGUE_METADATA,
+      expose,
       await courseRows(c, c.req.param("level"), c.req.param("courseSlug")),
     ),
   );
 });
 
 legacy.get("/api/lesson/:level/:courseSlug/:lessonId", async (c) => {
-  const env = c.get("env");
+  const expose = c.get("env").DEV_EXPOSE_CATALOGUE_METADATA || isAdminPreviewUser(c.get("user"));
   const lessonId = z.coerce.number().int().min(0).max(2147483647).parse(c.req.param("lessonId"));
   return c.json(
     catalogue.getLesson(
       c.req.param("level"),
       c.req.param("courseSlug"),
       lessonId,
-      env.DEV_EXPOSE_CATALOGUE_METADATA,
+      expose,
       await courseRows(c, c.req.param("level"), c.req.param("courseSlug")),
     ),
   );

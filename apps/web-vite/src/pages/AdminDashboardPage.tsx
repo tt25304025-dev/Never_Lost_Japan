@@ -176,9 +176,16 @@ function Resources() {
   const { value, error } = useLoad(load, 220);
 
   return <>
-    <label className="nl-label max-w-md">Search resources
-      <input className="nl-input" type="search" maxLength={200} value={q} onChange={(event) => { search(event.target.value); change(1); }} />
-    </label>
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <label className="nl-label max-w-md flex-1">Search resources
+        <input className="nl-input" type="search" maxLength={200} value={q} onChange={(event) => { search(event.target.value); change(1); }} />
+      </label>
+      <button className="nl-button" disabled={action.busy} onClick={() => action.confirm({
+        title: "Bulk publish all distribution-rights-cleared videos? Unverified videos remain unpublished.",
+        run: () => admin.bulkPublishVideos(),
+        message: "Bulk publication check completed for rights-cleared videos.",
+      })}>Bulk publish cleared videos</button>
+    </div>
     {action.notice}
     {error ? <Problem error={error} /> : !value ? <Loading /> : <>
       {!value.items.length && <p role="status">No matching resources.</p>}
@@ -191,10 +198,15 @@ function Resources() {
           <p className="text-sm">{item.is_published ? "Published" : "Unpublished"} · {item.publication_eligible ? "Eligible" : "Ineligible"}</p>
           {item.resource_type === "pdf" && <p className="text-sm">PDF · {item.pdf_open_status || "Open status unavailable"}
             {item.repair_on_open && " · Repair on open"}{item.has_open_error && " · Open error flagged"}</p>}
-          {(item.is_published || item.publication_eligible) && <button className="nl-button" disabled={action.busy} onClick={() => action.confirm({
-            title: (item.is_published ? "Unpublish " : "Publish ") + item.public_resource_code + "?",
-            run: () => admin.publish(item.public_resource_code, !item.is_published), message: "Publication state updated.",
-          })}>{item.is_published ? "Unpublish" : "Publish"}</button>}
+          <div className="flex flex-wrap gap-2">
+            <Link className="nl-button" to={`/resources/${encodeURIComponent(item.public_resource_code)}/${item.resource_type === "pdf" ? "read" : "watch"}`}>
+              {item.is_published ? (item.resource_type === "pdf" ? "Read" : "Watch") : "Admin preview"}
+            </Link>
+            {(item.is_published || item.publication_eligible) && <button className="nl-button" disabled={action.busy} onClick={() => action.confirm({
+              title: (item.is_published ? "Unpublish " : "Publish ") + item.public_resource_code + "?",
+              run: () => admin.publish(item.public_resource_code, !item.is_published), message: "Publication state updated.",
+            })}>{item.is_published ? "Unpublish" : "Publish"}</button>}
+          </div>
         </li>;
       })}</ul>
       <Pagination result={value} change={change} />
