@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const paginationSchema = z.object({
-  page: z.coerce.number().int().min(1).default(1),
+  page: z.coerce.number().int().min(1).max(1000000).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
 
@@ -10,6 +10,8 @@ export const searchQuerySchema = paginationSchema.extend({
   type: z.enum(["video", "pdf"]).optional(),
   level: z.enum(["N1", "N2", "N3", "N4", "N5"]).optional(),
   category: z.string().max(100).optional(),
+  subcategory: z.string().max(100).optional(),
+  course: z.string().max(100).optional(),
 });
 
 export const userStatusSchema = z.object({

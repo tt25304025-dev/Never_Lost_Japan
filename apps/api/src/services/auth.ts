@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { z } from "zod";
 import { AppError } from "../lib/errors";
 import type { AppEnv } from "../lib/env";
 import {
@@ -8,12 +8,10 @@ import {
 } from "../repositories/memory-store";
 import type { UserProfile, UserRole } from "../types";
 
-export type SyntheticClaims = {
-  sub: string;
-  email: string;
-  fullName?: string;
-  role?: UserRole;
-};
+const syntheticClaims = z.object({
+  sub: z.uuid(), email: z.email().max(320), fullName: z.string().max(200).optional(),
+  role: z.enum(["student", "admin"]).optional(),
+});
 
 function nowIso() {
   return new Date().toISOString();
@@ -65,62 +63,21 @@ export function ensureUserFromIdentity(
   return user;
 }
 
-export async function resolveUserFromRequest(
-  authorization: string | undefined,
+export function resolveSyntheticUser(
   syntheticHeader: string | undefined,
   env: AppEnv,
-): Promise<UserProfile | null> {
-  if (env.AUTH_MODE === "synthetic") {
-    if (!syntheticHeader) return null;
-    let claims: SyntheticClaims;
+): UserProfile | null {
+  if (!syntheticHeader) return null;
+  const claims = (() => {
     try {
-      claims = JSON.parse(syntheticHeader) as SyntheticClaims;
+      return syntheticClaims.parse(JSON.parse(syntheticHeader));
     } catch {
       throw new AppError("INVALID_AUTH", "Invalid synthetic auth header", 401);
     }
-    if (!claims.sub || !claims.email) {
-      throw new AppError("INVALID_AUTH", "Synthetic auth requires sub and email", 401);
-    }
-    return ensureUserFromIdentity(
-      {
-        id: claims.sub,
-        email: claims.email,
-        fullName: claims.fullName,
-        role: claims.role,
-      },
-      env,
-    );
-  }
-
-  if (!authorization?.startsWith("Bearer ")) return null;
-  const token = authorization.slice("Bearer ".length).trim();
-  if (!token) return null;
-  if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY) {
-    throw new AppError("AUTH_MISCONFIGURED", "Supabase auth is not configured", 503);
-  }
-  const supabase = createClient(env.SUPABASE_URL, env.SUPABASE_ANON_KEY, {
-    global: { headers: { Authorization: `Bearer ${token}` } },
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data.user) {
-    throw new AppError("UNAUTHORIZED", "Invalid or expired session", 401);
-  }
-  const email = data.user.email;
-  if (!email) {
-    throw new AppError("UNAUTHORIZED", "Authenticated user has no email", 401);
-  }
-  const fullName =
-    (data.user.user_metadata?.full_name as string | undefined) ||
-    (data.user.user_metadata?.name as string | undefined);
-  return ensureUserFromIdentity(
-    {
-      id: data.user.id,
-      email,
-      fullName,
-    },
-    env,
-  );
+  })();
+  return ensureUserFromIdentity({
+    id: claims.sub, email: claims.email, fullName: claims.fullName, role: claims.role,
+  }, env);
 }
 
 export function assertApproved(user: UserProfile | null): UserProfile {

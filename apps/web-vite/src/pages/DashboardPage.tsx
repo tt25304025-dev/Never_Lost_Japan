@@ -1,73 +1,57 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { useNavigate } from "react-router-dom";
-import { clearAuth, getStoredUser } from "@/lib/auth";
-import { fetchJlptLevel, type JlptCourse } from "@/lib/api";
 
-const LEVELS = ["N1", "N2", "N3"] as const;
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { PageFrame, Problem, RequireAccount } from "@/components/PageFrame";
+import { signOut } from "@/lib/auth";
+import { useSession } from "@/lib/session";
 
-export default function DashboardPage() {
+function Account() {
+  const { user, refresh } = useSession();
   const navigate = useNavigate();
-  const user = getStoredUser();
-  const [courses, setCourses] = useState<Record<string, JlptCourse[]>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<Error>();
+  const [busy, setBusy] = useState(false);
+  if (!user) return null;
+  const approved = user.status === "approved" || user.status === "administrator";
+  const banned = user.status === "banned";
 
-  useEffect(() => {
-    if (!user) {
-      navigate("/login", { replace: true });
-      return;
+  async function act(logout: boolean) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      if (logout) {
+        await signOut();
+        navigate("/login", { replace: true });
+      } else await refresh();
+    } catch (err) {
+      setError(err as Error);
+    } finally {
+      setBusy(false);
     }
-    Promise.all(LEVELS.map((l) => fetchJlptLevel(l)))
-      .then((results) => {
-        const map: Record<string, JlptCourse[]> = {};
-        results.forEach((r) => {
-          map[r.level] = r.courses;
-        });
-        setCourses(map);
-      })
-      .catch((e) => setError(e.message));
-  }, [user, navigate]);
-
-  function logout() {
-    clearAuth();
-    navigate("/login");
   }
 
-  if (!user) return null;
-
-  return (
-    <div className="min-h-screen bg-[#0a0a0a] text-white px-4 py-8 max-w-4xl mx-auto">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h1 className="text-xl font-bold">Welcome, {user.fullName}</h1>
-          <p className="text-white/50 text-sm">{user.email}</p>
-        </div>
-        <button onClick={logout} className="text-sm text-[#C8A45D] border border-[#C8A45D]/30 px-4 py-2 rounded-lg">
-          Sign out
-        </button>
+  return <PageFrame title="Account status">
+    <section className="nl-panel max-w-xl space-y-4">
+      <p className="break-words font-semibold">{user.fullName}</p>
+      <p className="break-all text-sm text-white/70">{user.email}</p>
+      <h2 className="text-lg font-semibold text-[#C8A45D]">
+        {approved ? "Approved account" : banned ? "Account banned" : "Pending approval"}
+      </h2>
+      <p className="text-sm text-white/75">
+        {approved ? "Your account is eligible to access authorized lessons and PDFs." :
+          banned ? "Access to protected resources has been suspended." :
+          "An administrator reviews eligibility for the Sri Lankan learning community using your signed-in Google account. Do not send identity documents or national identity numbers."}
+      </p>
+      {error && <Problem error={error} />}
+      <div className="flex flex-wrap gap-2">
+        {approved && <Link className="nl-button" to="/japanese/nihongo-mori">Browse courses</Link>}
+        {user.status === "administrator" && user.role === "admin" && <Link className="nl-button" to="/admin">Admin panel</Link>}
+        <button className="nl-button" disabled={busy} onClick={() => void act(false)}>Refresh status</button>
+        <button className="nl-button" disabled={busy} onClick={() => void act(true)}>Sign out</button>
       </div>
+    </section>
+  </PageFrame>;
+}
 
-      {error && <p className="text-red-400 text-sm mb-4">{error}</p>}
-
-      {LEVELS.map((level) => (
-        <section key={level} className="mb-10">
-          <h2 className="text-[#C8A45D] font-bold mb-4">JLPT {level}</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {(courses[level] || []).map((c) => (
-              <Link
-                key={c.slug}
-                to={`/japanese/nihongo-mori/jlpt-${level.toLowerCase()}/${c.slug}`}
-                className="block border border-white/10 rounded-xl p-4 hover:border-[#C8A45D]/40 transition"
-              >
-                <p className="font-semibold text-sm">{c.title}</p>
-                <p className="text-white/40 text-xs mt-1">
-                  {c.lessonCount} lessons · {c.videoCount} videos
-                </p>
-              </Link>
-            ))}
-          </div>
-        </section>
-      ))}
-    </div>
-  );
+export default function AccountPage() {
+  return <RequireAccount><Account /></RequireAccount>;
 }

@@ -1,13 +1,11 @@
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { Video, FileText, ChevronRight, BookOpen } from "lucide-react";
+import { ChevronRight, BookOpen } from "lucide-react";
 
 interface CourseData {
   title: string;
   subtitle: string;
   image: string;
-  videoCount: number;
-  pdfCount: number;
   tags: string[];
 }
 
@@ -16,56 +14,42 @@ const courses: CourseData[] = [
     title: "JLPT N1",
     subtitle: "Advanced Level",
     image: "/images/japanese/nihongo-mori/jlpt-n1.png",
-    videoCount: 68,
-    pdfCount: 8,
     tags: ["Advanced", "Grammar"],
   },
   {
     title: "JLPT N2",
     subtitle: "Upper Intermediate Level",
     image: "/images/japanese/nihongo-mori/jlpt-n2.png",
-    videoCount: 68,
-    pdfCount: 8,
     tags: ["Grammar", "Kanji"],
   },
   {
     title: "JLPT N3",
     subtitle: "Intermediate Level",
     image: "/images/japanese/nihongo-mori/jlpt-n3.png",
-    videoCount: 62,
-    pdfCount: 8,
     tags: ["Grammar", "Kanji"],
   },
   {
     title: "JLPT N4",
     subtitle: "Basic Level",
     image: "/images/japanese/nihongo-mori/jlpt-n4.png",
-    videoCount: 60,
-    pdfCount: 8,
     tags: ["Basic", "Vocabulary"],
   },
   {
     title: "JLPT N5",
     subtitle: "Beginner Level",
     image: "/images/japanese/nihongo-mori/jlpt-n5.png",
-    videoCount: 64,
-    pdfCount: 8,
     tags: ["Beginner", "Hiragana"],
   },
   {
     title: "日本語会話",
     subtitle: "Japanese Conversation",
     image: "/images/japanese/nihongo-mori/conversation.png",
-    videoCount: 48,
-    pdfCount: 6,
     tags: ["Speaking", "Daily"],
   },
   {
     title: "日本文化",
     subtitle: "Japanese Culture",
     image: "/images/japanese/nihongo-mori/culture.png",
-    videoCount: 36,
-    pdfCount: 5,
     tags: ["Culture", "Knowledge"],
   },
 ];
@@ -77,7 +61,8 @@ const JLPT_LINKS: Record<string, string> = {
 };
 
 function SingleCourseCard({ course, index }: { course: CourseData; index: number }) {
-  const href = JLPT_LINKS[course.title];
+  const href = JLPT_LINKS[course.title] || (course.title.startsWith("JLPT ")
+    ? "/search?level=" + course.title.slice(5) : "/search?q=" + encodeURIComponent(course.title));
   const inner = (
     <motion.div
       initial={{ opacity: 0, y: 18 }}
@@ -94,7 +79,7 @@ function SingleCourseCard({ course, index }: { course: CourseData; index: number
       <div className="flex items-center p-3 gap-3">
         {/* Left - Course Thumbnail */}
         <div className="relative w-[105px] h-[105px] shrink-0 rounded-lg overflow-hidden border border-[rgba(200,164,93,0.08)]">
-          <img src={course.image} alt={course.title} className="absolute inset-0 w-full h-full object-cover" />
+          <img src={course.image} alt="" loading="lazy" className="absolute inset-0 w-full h-full object-cover" />
           {/* Subtle bottom gradient */}
           <div className="absolute inset-0 bg-gradient-to-t from-black/30 to-transparent" />
         </div>
@@ -110,24 +95,8 @@ function SingleCourseCard({ course, index }: { course: CourseData; index: number
             {course.subtitle}
           </p>
 
-          {/* Stats */}
-          <div className="flex items-center gap-3 mt-2.5">
-            <div className="flex items-center gap-1">
-              <Video className="w-3 h-3 text-white/25" strokeWidth={2} />
-              <span className="text-[10px] text-white/45 font-medium">
-                {course.videoCount} Videos
-              </span>
-            </div>
-            <div className="flex items-center gap-1">
-              <FileText className="w-3 h-3 text-white/25" strokeWidth={2} />
-              <span className="text-[10px] text-white/45 font-medium">
-                {course.pdfCount} PDFs
-              </span>
-            </div>
-          </div>
-
           {/* Tags */}
-          <div className="flex gap-1.5 mt-2.5">
+          <div className="flex flex-wrap gap-1.5 mt-2.5">
             {course.tags.map((tag) => (
               <span
                 key={tag}
@@ -192,13 +161,12 @@ export default function CourseCard() {
             JLPT Courses
           </h2>
         </div>
-        <motion.button
-          whileTap={{ scale: 0.95 }}
+        <Link to="/search"
           className="flex items-center gap-0.5 text-[10px] text-[#C8A45D]/70 font-medium tracking-wide"
         >
-          About Nihongo Mori
+          Browse resources
           <ChevronRight className="w-3.5 h-3.5" />
-        </motion.button>
+        </Link>
       </div>
 
       {/* Course Cards */}

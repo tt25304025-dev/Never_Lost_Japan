@@ -1,4 +1,5 @@
 import type { ResourceRecord, UserProfile } from "./types";
+import { localDemoResources } from "./repositories/local-demo-resources";
 import { seedStore } from "./repositories/memory-store";
 import publishedMocks from "../fixtures/published_mocks.json";
 import slimCatalogue from "../fixtures/slim_catalogue.json";
@@ -74,6 +75,7 @@ export function ensureBootstrap() {
   const byId = new Map<string, ResourceRecord>();
   for (const r of slimCatalogue as ResourceRecord[]) byId.set(r.resource_id, r);
   for (const r of publishedMocks as ResourceRecord[]) byId.set(r.resource_id, r);
+  for (const r of localDemoResources(publishedMocks as ResourceRecord[])) byId.set(r.resource_id, r);
   seedStore([...byId.values()], defaultUsers);
   initialized = true;
 }

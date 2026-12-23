@@ -2,6 +2,8 @@ import { AppError } from "../lib/errors";
 import {
   getStore,
   publicResourceView,
+  syntheticDownloadAvailable,
+  recordAudit,
   searchPublished,
 } from "../repositories/memory-store";
 import type { ResourceRecord } from "../types";
@@ -19,8 +21,8 @@ const COURSE_IMAGES: Record<string, string> = {
   demo: "/images/courses/grammar.png",
 };
 
-function videoResources(level?: string, onlyPublished?: boolean): ResourceRecord[] {
-  return getStore().resources.filter((r) => {
+function videoResources(resources: ResourceRecord[], level?: string, onlyPublished?: boolean): ResourceRecord[] {
+  return resources.filter((r) => {
     if (r.resource_type !== "video") return false;
     if (onlyPublished && !r.is_published) return false;
     if (level && r.jlpt_level !== level.toUpperCase()) return false;
@@ -37,10 +39,10 @@ function sortLessons(a: ResourceRecord, b: ResourceRecord) {
   return aid - bid;
 }
 
-export function listLevels(exposeUnpublishedMetadata: boolean) {
+export function listLevels(exposeUnpublishedMetadata: boolean, resources = getStore().resources) {
   const levels = ["N1", "N2", "N3"] as const;
   return levels.map((level) => {
-    const courses = listJlptLevel(level, exposeUnpublishedMetadata);
+    const courses = listJlptLevel(level, exposeUnpublishedMetadata, resources, true);
     return {
       level,
       courseCount: courses.courses.length,
@@ -51,12 +53,9 @@ export function listLevels(exposeUnpublishedMetadata: boolean) {
 }
 
 /** Express-compatible JLPT level response. */
-export function listJlptLevel(level: string, exposeUnpublishedMetadata: boolean) {
+export function listJlptLevel(level: string, exposeUnpublishedMetadata: boolean, resources = getStore().resources, allowEmpty = false) {
   const L = level.toUpperCase();
-  const rows = videoResources(L, !exposeUnpublishedMetadata);
-  if (!rows.length && !exposeUnpublishedMetadata) {
-    // Still return empty courses for published-only mode
-  }
+  const rows = videoResources(resources, L, !exposeUnpublishedMetadata);
   const byCourse = new Map<string, ResourceRecord[]>();
   for (const r of rows) {
     const slug = r.course?.slug || r.source_lesson?.course_slug;
@@ -88,7 +87,7 @@ export function listJlptLevel(level: string, exposeUnpublishedMetadata: boolean)
     .sort((a, b) => a.courseOrder - b.courseOrder)
     .map(({ courseOrder: _c, ...rest }) => rest);
 
-  if (!courses.length) {
+  if (!courses.length && !allowEmpty) {
     throw new AppError("NOT_FOUND", `No courses for level ${L}`, 404);
   }
   return { level: L, courses };
@@ -98,9 +97,10 @@ export function getCourse(
   level: string,
   courseSlug: string,
   exposeUnpublishedMetadata: boolean,
+  resources = getStore().resources,
 ) {
   const L = level.toUpperCase();
-  const rows = videoResources(L, !exposeUnpublishedMetadata).filter((r) => {
+  const rows = videoResources(resources, L, !exposeUnpublishedMetadata).filter((r) => {
     const slug = r.course?.slug || r.source_lesson?.course_slug;
     return slug === courseSlug;
   });
@@ -170,12 +170,13 @@ export function getLesson(
   courseSlug: string,
   lessonId: number,
   exposeUnpublishedMetadata: boolean,
+  resources = getStore().resources,
 ) {
-  const course = getCourse(level, courseSlug, exposeUnpublishedMetadata);
+  const course = getCourse(level, courseSlug, exposeUnpublishedMetadata, resources);
   for (const section of course.sections) {
     const lesson = section.lessons.find((l) => l.lessonId === lessonId);
     if (lesson) {
-      const resource = getStore().resources.find(
+      const resource = resources.find(
         (r) => r.public_resource_code === lesson.resourceCode,
       );
       const published = resource?.is_published === true;
@@ -196,6 +197,7 @@ export function getLesson(
             : null,
         resourceCode: lesson.resourceCode,
         isPublished: published,
+        downloadAvailable: resource ? syntheticDownloadAvailable(resource) : false,
       };
     }
   }
@@ -207,6 +209,7 @@ export function listResources(opts: {
   pageSize: number;
   type?: string;
   level?: string;
+  category?: string;
   publishedOnly: boolean;
 }) {
   const s = getStore();
@@ -218,6 +221,7 @@ export function listResources(opts: {
       (r) => r.jlpt_level === opts.level || r.jlpt_levels.includes(opts.level!),
     );
   }
+  if (opts.category) rows = rows.filter((r) => r.category === opts.category);
   const total = rows.length;
   const start = (opts.page - 1) * opts.pageSize;
   const items = rows.slice(start, start + opts.pageSize).map(publicResourceView);
@@ -246,6 +250,8 @@ export function searchResources(
     type?: string;
     level?: string;
     category?: string;
+    subcategory?: string;
+    course?: string;
     publishedOnly: boolean;
   },
 ) {
@@ -255,12 +261,27 @@ export function searchResources(
     type: opts.type,
     level: opts.level,
     category: opts.category,
+    subcategory: opts.subcategory,
+    course: opts.course,
     onlyPublished: opts.publishedOnly,
   });
   return {
     ...result,
     items: result.items.map(publicResourceView),
   };
+}
+
+export function resourceFilters(type?: string) {
+  const categories = new Map<string, { category: string; subcategory: string | null }>();
+  const courses = new Map<string, { slug: string; title: string | null; level: string | null }>();
+  for (const r of getStore().resources) {
+    if (!r.is_published || (type && r.resource_type !== type)) continue;
+    if (r.category) categories.set(JSON.stringify([r.category, r.subcategory]), {
+      category: r.category, subcategory: r.subcategory,
+    });
+    if (r.course) courses.set(JSON.stringify([r.course.slug, r.jlpt_level]), { ...r.course, level: r.jlpt_level });
+  }
+  return { categories: [...categories.values()], courses: [...courses.values()] };
 }
 
 export function listPdfs(opts: { page: number; pageSize: number; publishedOnly: boolean }) {
@@ -271,7 +292,7 @@ export function findResourceEntity(code: string): ResourceRecord | undefined {
   return getStore().resources.find((r) => r.public_resource_code === code);
 }
 
-export function setPublication(code: string, published: boolean, _actorId: string | null) {
+export function setPublication(code: string, published: boolean, actorId: string) {
   const r = findResourceEntity(code);
   if (!r) throw new AppError("NOT_FOUND", "Resource not found", 404);
   if (published) {
@@ -290,5 +311,7 @@ export function setPublication(code: string, published: boolean, _actorId: strin
     }
   }
   r.is_published = published;
+  recordAudit({ actorUserId: actorId, action: "resource.publication", resource: code,
+    details: { is_published: published }, ip: null, userAgent: null });
   return publicResourceView(r);
 }

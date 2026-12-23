@@ -1,72 +1,46 @@
-import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
-import { ArrowLeft } from "lucide-react";
-import { fetchLesson, type LessonResponse } from "@/lib/api";
 
-type Props = {
-  level: string;
-  courseSlug: string;
-  lessonId: number;
-};
+import { useCallback } from "react";
+import { Link } from "react-router-dom";
+import { fetchCourse, fetchLesson } from "@/lib/api";
+import { useLoad } from "@/lib/useLoad";
+import { AccessMedia, DownloadButton } from "@/components/MediaAccess";
+import { Loading, Problem } from "@/components/PageFrame";
+import VideoPlayer from "@/components/video/VideoJsPlayer";
+
+type Props = { level: string; courseSlug: string; lessonId: number };
 
 export default function LessonPlayer({ level, courseSlug, lessonId }: Props) {
-  const [lesson, setLesson] = useState<LessonResponse | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetchLesson(level, courseSlug, lessonId)
-      .then(setLesson)
-      .catch((e) => setError(e.message));
+  const load = useCallback(async (signal: AbortSignal) => {
+    const [lesson, course] = await Promise.all([fetchLesson(level, courseSlug, lessonId, signal), fetchCourse(level, courseSlug, signal)]);
+    return { lesson, lessons: course.sections.flatMap((section) => section.lessons) };
   }, [level, courseSlug, lessonId]);
+  const { value, error } = useLoad(load);
+  const base = `/japanese/nihongo-mori/jlpt-${level.toLowerCase()}/${encodeURIComponent(courseSlug)}`;
 
-  const backHref = `/japanese/nihongo-mori/jlpt-${level.toLowerCase()}/${courseSlug}`;
+  if (error) return <div className="px-4"><Problem error={error} /></div>;
+  if (!value) return <div className="px-4"><Loading>Loading lesson…</Loading></div>;
 
-  if (error) {
-    return (
-      <div className="px-4 py-10 text-center text-red-400 text-sm">
-        {error}
-      </div>
-    );
-  }
+  const { lesson, lessons } = value;
+  const index = lessons.findIndex((row) => row.resourceCode === lesson.resourceCode);
+  const previous = lessons[index - 1];
+  const next = index >= 0 ? lessons[index + 1] : undefined;
 
-  if (!lesson) {
-    return <div className="px-4 py-10 text-center text-white/40 text-sm">Loading video...</div>;
-  }
-
-  return (
-    <div className="px-4 pb-8">
-      <Link
-        to={backHref}
-        className="inline-flex items-center gap-2 text-[#C8A45D] text-sm mb-4"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        Back to {lesson.courseTitle}
-      </Link>
-
-      <h1 className="text-white text-[15px] font-bold mb-1">
-        {lesson.numberStr} {lesson.title}
-      </h1>
-      <p className="text-white/50 text-[11px] mb-4">{lesson.sectionTitle}</p>
-
-      {lesson.hasVideo && lesson.videoUrl ? (
-        <div
-          className="rounded-2xl overflow-hidden border border-[rgba(200,164,93,0.2)] bg-black"
-          style={{ aspectRatio: "16/9" }}
-        >
-          <video
-            key={lesson.videoUrl}
-            src={lesson.videoUrl}
-            controls
-            playsInline
-            preload="metadata"
-            className="w-full h-full object-contain bg-black"
-          />
-        </div>
-      ) : (
-        <div className="rounded-2xl p-8 text-center text-white/50 border border-white/10">
-          No video available for this lesson.
-        </div>
-      )}
+  return <div className="mx-auto max-w-5xl space-y-4 px-4 pb-8">
+    <Link className="text-sm text-[#C8A45D]" to={base}>← Back to {lesson.courseTitle}</Link>
+    <div>
+      <h1 className="text-xl font-bold text-white">{lesson.numberStr} {lesson.title}</h1>
+      <p className="text-sm text-white/70">{lesson.sectionTitle}</p>
     </div>
-  );
+    {lesson.hasVideo && lesson.isPublished ?
+      <AccessMedia code={lesson.resourceCode} operation="watch">
+        {(url) => <>
+          <VideoPlayer src={url} title={lesson.title} />
+          <DownloadButton code={lesson.resourceCode} type="video" available={lesson.downloadAvailable} />
+        </>}
+      </AccessMedia> : <p className="nl-panel text-white/70">No authorized video is available for this lesson.</p>}
+    <nav aria-label="Lesson navigation" className="flex flex-wrap gap-3">
+      {previous && <Link className="nl-button" to={base + "/lesson/" + previous.lessonId}>Previous lesson</Link>}
+      {next && <Link className="nl-button" to={base + "/lesson/" + next.lessonId}>Next lesson</Link>}
+    </nav>
+  </div>;
 }

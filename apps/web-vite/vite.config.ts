@@ -1,3 +1,4 @@
+
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
@@ -9,46 +10,44 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: "autoUpdate",
-      includeAssets: ["images/logo.png"],
       manifest: {
+        id: "/",
         name: "NeverLost Japan",
         short_name: "NeverLost",
-        description: "A community of foreigners helping foreigners in Japan",
+        description: "Japanese courses, videos and PDF resources.",
         theme_color: "#050505",
         background_color: "#050505",
-        display: "standalone",
+        scope: "/",
         start_url: "/",
-        orientation: "portrait",
+        display: "standalone",
         icons: [
-          {
-            src: "/images/logo.png",
-            sizes: "192x192",
-            type: "image/png",
-          },
-          {
-            src: "/images/logo.png",
-            sizes: "512x512",
-            type: "image/png",
-          },
+          { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+          { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+          { src: "/icons/maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,svg,jpg,webp}"],
-        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        globPatterns: ["index.html", "registerSW.js", "assets/*.js", "assets/*.css", "icons/*.png", "images/logo.png"],
+        globIgnores: ["**/pdf.worker*.mjs", "**/PdfViewer-*.js"],
+        navigateFallback: "index.html",
+        navigateFallbackDenylist: [/^\/api(?:\/|$)/, /^\/auth(?:\/|$)/],
+        cleanupOutdatedCaches: true,
+        runtimeCaching: [{
+          urlPattern: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith("/images/"),
+          handler: "StaleWhileRevalidate",
+          options: {
+            cacheName: "nl-public-images-v1",
+            cacheableResponse: { statuses: [200] },
+            expiration: { maxEntries: 50, maxAgeSeconds: 30 * 24 * 60 * 60 },
+          },
+        }],
       },
     }),
   ],
-  resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "./src"),
-    },
-  },
+  resolve: { alias: { "@": path.resolve(__dirname, "./src") } },
   server: {
     proxy: {
-      "/api": {
-        target: "http://127.0.0.1:8787",
-        changeOrigin: true,
-      },
+      "/api": { target: process.env.NL_API_PROXY || "http://127.0.0.1:8787", changeOrigin: true },
     },
   },
 });

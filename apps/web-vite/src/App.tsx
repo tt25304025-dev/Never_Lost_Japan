@@ -1,30 +1,35 @@
-import { Route, Routes } from "react-router-dom";
+import { lazy, Suspense } from "react";
+import { Loading, StatusPage } from "@/components/PageFrame";
+import { Navigate, Route, Routes } from "react-router-dom";
 import HomePage from "@/pages/HomePage";
-import LoginPage from "@/pages/LoginPage";
-import RegisterPage from "@/pages/RegisterPage";
-import DashboardPage from "@/pages/DashboardPage";
-import SearchPage from "@/pages/SearchPage";
-import PdfLibraryPage from "@/pages/PdfLibraryPage";
-import AdminDashboardPage from "@/pages/AdminDashboardPage";
-import JapanesePage from "@/pages/JapanesePage";
-import NihongoMoriPage from "@/pages/NihongoMoriPage";
-import JlptN1Page from "@/pages/JlptN1Page";
-import JlptN2Page from "@/pages/JlptN2Page";
-import JlptN3Page from "@/pages/JlptN3Page";
-import JlptN1CoursePage from "@/pages/JlptN1CoursePage";
-import JlptN2CoursePage from "@/pages/JlptN2CoursePage";
-import JlptN3CoursePage from "@/pages/JlptN3CoursePage";
-import JlptN1LessonPage from "@/pages/JlptN1LessonPage";
-import JlptN2LessonPage from "@/pages/JlptN2LessonPage";
-import JlptN3LessonPage from "@/pages/JlptN3LessonPage";
-import LegacyChapterRedirectPage from "@/pages/LegacyChapterRedirectPage";
+const LoginPage = lazy(() => import("@/pages/LoginPage"));
+const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
+const SearchPage = lazy(() => import("@/pages/SearchPage"));
+const PdfLibraryPage = lazy(() => import("@/pages/PdfLibraryPage"));
+const AdminDashboardPage = lazy(() => import("@/pages/AdminDashboardPage"));
+const JapanesePage = lazy(() => import("@/pages/JapanesePage"));
+const NihongoMoriPage = lazy(() => import("@/pages/NihongoMoriPage"));
+const JlptN1Page = lazy(() => import("@/pages/JlptN1Page"));
+const JlptN2Page = lazy(() => import("@/pages/JlptN2Page"));
+const JlptN3Page = lazy(() => import("@/pages/JlptN3Page"));
+const JlptN1CoursePage = lazy(() => import("@/pages/JlptN1CoursePage"));
+const JlptN2CoursePage = lazy(() => import("@/pages/JlptN2CoursePage"));
+const JlptN3CoursePage = lazy(() => import("@/pages/JlptN3CoursePage"));
+const JlptN1LessonPage = lazy(() => import("@/pages/JlptN1LessonPage"));
+const JlptN2LessonPage = lazy(() => import("@/pages/JlptN2LessonPage"));
+const JlptN3LessonPage = lazy(() => import("@/pages/JlptN3LessonPage"));
+const LegacyChapterRedirectPage = lazy(() => import("@/pages/LegacyChapterRedirectPage"));
+
+const ResourcePage = lazy(() => import("@/pages/ResourcePage"));
+const ReaderPage = lazy(() => import("@/pages/ReaderPage"));
 
 export default function App() {
   return (
+    <Suspense fallback={<Loading>Loading page…</Loading>}>
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/register" element={<Navigate to="/login" replace />} />
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/search" element={<SearchPage />} />
       <Route path="/library/pdfs" element={<PdfLibraryPage />} />
@@ -62,6 +67,13 @@ export default function App() {
         path="/japanese/nihongo-mori/jlpt-n3/:courseSlug/lesson/:lessonId"
         element={<JlptN3LessonPage />}
       />
+      <Route path="/account" element={<DashboardPage />} />
+      <Route path="/resources/:code" element={<ResourcePage />} />
+      <Route path="/resources/:code/read" element={<ReaderPage operation="read" />} />
+      <Route path="/resources/:code/watch" element={<ReaderPage operation="watch" />} />
+      <Route path="/403" element={<StatusPage forbidden />} />
+      <Route path="*" element={<StatusPage />} />
     </Routes>
+    </Suspense>
   );
 }

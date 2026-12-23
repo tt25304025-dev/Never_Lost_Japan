@@ -1,166 +1,109 @@
-const API_BASE = import.meta.env.VITE_API_URL ?? "";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+const apiBase = import.meta.env.VITE_API_URL || window.location.origin;
+const googleUrl = import.meta.env.VITE_SUPABASE_URL;
+const publicKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
+export const hasGoogleAuth = Boolean(googleUrl && publicKey);
+export const localSignIn = import.meta.env.MODE === "local-test" && !hasGoogleAuth
+  && ["localhost", "127.0.0.1", "[::1]"].includes(window.location.hostname);
 
 export type AuthUser = {
   id: string;
   email: string;
   fullName: string;
-  role: string;
-  status?: string;
+  role: "admin" | "student";
+  status: "administrator" | "approved" | "pending_eligibility" | "authenticated" | "banned";
 };
 
-export type AuthResponse = {
-  accessToken: string;
-  refreshToken: string;
-  user: AuthUser;
-};
-
-const ACCESS_KEY = "nl_access";
-const REFRESH_KEY = "nl_refresh";
-const USER_KEY = "nl_user";
-const SYNTHETIC_KEY = "nl_synthetic_user";
-
-const SYNTHETIC_USERS = {
-  admin: {
-    sub: "00000000-0000-4000-8000-000000000001",
-    email: "admin@neverlost.local",
-    fullName: "Platform Admin",
-    role: "admin",
-  },
-  student: {
-    sub: "00000000-0000-4000-8000-000000000002",
-    email: "student@neverlost.local",
-    fullName: "Synthetic Student",
-    role: "student",
-  },
-} as const;
-
-export type SyntheticUserKind = keyof typeof SYNTHETIC_USERS;
-
-export function getAccessToken(): string | null {
-  return localStorage.getItem(ACCESS_KEY);
-}
-
-export function getRefreshToken(): string | null {
-  return localStorage.getItem(REFRESH_KEY);
-}
-
-export function getStoredUser(): AuthUser | null {
-  const raw = localStorage.getItem(USER_KEY);
-  return raw ? (JSON.parse(raw) as AuthUser) : null;
-}
-
-export function getSyntheticUserHeader(): string | null {
-  return localStorage.getItem(SYNTHETIC_KEY);
-}
+const localKey = "nl_local_test";
+export type SyntheticUserKind = "admin" | "student" | "pending" | "banned";
 
 export function setSyntheticUser(kind: SyntheticUserKind) {
-  localStorage.setItem(SYNTHETIC_KEY, JSON.stringify(SYNTHETIC_USERS[kind]));
-  saveAuth({
-    accessToken: "",
-    refreshToken: "",
-    user: {
-      id: SYNTHETIC_USERS[kind].sub,
-      email: SYNTHETIC_USERS[kind].email,
-      fullName: SYNTHETIC_USERS[kind].fullName,
-      role: SYNTHETIC_USERS[kind].role,
-    },
-  });
+  if (!localSignIn) return;
+  const index = { admin: 1, student: 2, pending: 3, banned: 4 }[kind];
+  sessionStorage.setItem(localKey, JSON.stringify({
+    sub: "00000000-0000-4000-8000-00000000000" + index,
+    email: kind + "@neverlost.local",
+  }));
 }
 
-export function clearSyntheticUser() {
-  localStorage.removeItem(SYNTHETIC_KEY);
+let client: Promise<SupabaseClient> | undefined;
+function getSupabase() {
+  if (!googleUrl || !publicKey) return undefined;
+  return client ??= import("@supabase/supabase-js").then(({ createClient }) =>
+    createClient(googleUrl, publicKey, {
+      auth: { persistSession: true, autoRefreshToken: true, flowType: "pkce" },
+    }),
+  );
 }
 
-export function saveAuth(res: AuthResponse) {
-  if (res.accessToken) localStorage.setItem(ACCESS_KEY, res.accessToken);
-  if (res.refreshToken) localStorage.setItem(REFRESH_KEY, res.refreshToken);
-  localStorage.setItem(USER_KEY, JSON.stringify(res.user));
+export function apiUrl(path: string) {
+  return new URL(path, apiBase);
 }
 
-export function clearAuth() {
-  localStorage.removeItem(ACCESS_KEY);
-  localStorage.removeItem(REFRESH_KEY);
-  localStorage.removeItem(USER_KEY);
-  clearSyntheticUser();
-}
-
-export async function refreshAccessToken(): Promise<string | null> {
-  const refresh = getRefreshToken();
-  if (!refresh) return null;
-  const res = await fetch(`${API_BASE}/api/v1/auth/refresh`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refreshToken: refresh }),
-  });
-  if (!res.ok) {
-    clearAuth();
-    return null;
+export async function request(path: string, init: RequestInit = {}, authenticated = false) {
+  const url = apiUrl(path);
+  if (url.origin !== apiUrl("/").origin || !url.pathname.startsWith("/api/")) {
+    throw new Error("Invalid API address.");
   }
-  const data = (await res.json()) as AuthResponse;
-  saveAuth(data);
-  return data.accessToken;
-}
-
-export async function authFetch(path: string, init: RequestInit = {}): Promise<Response> {
-  let token = getAccessToken();
   const headers = new Headers(init.headers);
-  const synthetic = getSyntheticUserHeader();
-  if (synthetic) headers.set("X-Test-User", synthetic);
-  if (token) headers.set("Authorization", `Bearer ${token}`);
-  if (!headers.has("Content-Type") && init.body) {
-    headers.set("Content-Type", "application/json");
+  if (init.body && !headers.has("Content-Type")) headers.set("Content-Type", "application/json");
+  const supabase = authenticated ? await getSupabase() : undefined;
+  const session = (await supabase?.auth.getSession())?.data.session;
+  if (authenticated && localSignIn) {
+    const synthetic = sessionStorage.getItem(localKey);
+    if (synthetic) headers.set("X-Test-User", synthetic);
   }
-  let res = await fetch(`${API_BASE}${path}`, { ...init, headers, cache: "no-store" });
-  if (res.status === 401 && getRefreshToken()) {
-    token = await refreshAccessToken();
-    if (token) {
-      headers.set("Authorization", `Bearer ${token}`);
-      res = await fetch(`${API_BASE}${path}`, { ...init, headers, cache: "no-store" });
+  if (session) headers.set("Authorization", "Bearer " + session.access_token);
+  const send = () => fetch(url, { ...init, headers, cache: "no-store", redirect: authenticated ? "error" : "follow" });
+  let response = await send();
+  if (response.status === 401 && supabase && session && !init.signal?.aborted) {
+    const { data } = await supabase.auth.refreshSession();
+    if (data.session) {
+      headers.set("Authorization", "Bearer " + data.session.access_token);
+      response = await send();
     }
   }
-  return res;
+  if (authenticated && response.status === 401) window.dispatchEvent(new Event("nl-signed-out"));
+  return response;
 }
 
-export async function fetchCurrentUser(): Promise<AuthUser | null> {
-  const res = await authFetch("/api/v1/me");
-  if (!res.ok) return null;
-  const data = (await res.json()) as { user: AuthUser };
-  saveAuth({
-    accessToken: getAccessToken() ?? "",
-    refreshToken: getRefreshToken() ?? "",
-    user: data.user,
-  });
-  return data.user;
-}
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-type SupabaseClient = any;
-
-let supabasePromise: Promise<SupabaseClient | null> | null = null;
-
-async function getSupabase(): Promise<SupabaseClient | null> {
-  const url = import.meta.env.VITE_SUPABASE_URL;
-  const key = import.meta.env.VITE_SUPABASE_ANON_KEY;
-  if (!url || !key) return null;
-  if (!supabasePromise) {
-    supabasePromise = import("@supabase/supabase-js").then(({ createClient }) =>
-      createClient(url, key, {
-        auth: { persistSession: true, autoRefreshToken: true },
-      }),
-    );
-  }
-  return supabasePromise;
-}
-
-/** Google OAuth via Supabase when VITE_SUPABASE_* is configured. */
-export async function signInWithGoogle(): Promise<void> {
+export async function observeSignOut(onSignOut: () => void) {
   const supabase = await getSupabase();
-  if (!supabase) {
-    throw new Error("Google sign-in is not configured (set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY).");
-  }
+  const subscription = supabase?.auth.onAuthStateChange((event) => {
+    if (event === "SIGNED_OUT") onSignOut();
+  }).data.subscription;
+  return () => subscription?.unsubscribe();
+}
+
+export async function signOut() {
+  if (localSignIn) sessionStorage.removeItem(localKey);
+  const supabase = await getSupabase();
+  const result = await supabase?.auth.signOut({ scope: "local" });
+  if (result?.error) throw result.error;
+  window.dispatchEvent(new Event("nl-signed-out"));
+}
+
+export function safeReturn(value: string | null) {
+  return value?.startsWith("/") && !value.startsWith("//") && !value.includes("\\") && !/[\u0000-\u0020]/.test(value)
+    ? value : "/account";
+}
+
+export async function signInWithGoogle(next: string) {
+  const supabase = await getSupabase();
+  if (!supabase) throw new Error("Google sign-in is currently unavailable.");
+  const redirect = new URL("/login", window.location.origin);
+  if (next !== "/account") sessionStorage.setItem("nl_oauth_return", next);
+  else sessionStorage.removeItem("nl_oauth_return");
   const { error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: { redirectTo: `${window.location.origin}/login` },
+    provider: "google", options: { redirectTo: redirect.href },
   });
-  if (error) throw new Error(error.message);
+  if (error) throw error;
+}
+
+export function oauthReturn() {
+  const next = safeReturn(sessionStorage.getItem("nl_oauth_return"));
+  sessionStorage.removeItem("nl_oauth_return");
+  return next;
 }

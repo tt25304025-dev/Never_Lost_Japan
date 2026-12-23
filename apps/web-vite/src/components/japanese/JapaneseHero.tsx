@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { BookOpen, Users, Monitor, MessageCircle } from "lucide-react";
 
@@ -71,10 +72,8 @@ export default function JapaneseHero() {
               {chips.map((chip) => {
                 const Icon = chip.icon;
                 return (
-                  <motion.button
+                  <Link to={"/search?q=" + encodeURIComponent(chip.label)}
                     key={chip.label}
-                    whileTap={{ scale: 0.95 }}
-                    whileHover={{ scale: 1.02 }}
                     className="flex items-center gap-1.5 px-3.5 py-[7px] rounded-full text-[10px] font-semibold tracking-[0.08em] text-white/80 uppercase transition-all duration-300"
                     style={{
                       background: "rgba(22,22,22,0.5)",
@@ -85,7 +84,7 @@ export default function JapaneseHero() {
                   >
                     <Icon className="w-3 h-3 text-[#C8A45D]/70" strokeWidth={2} />
                     {chip.label}
-                  </motion.button>
+                  </Link>
                 );
               })}
             </motion.div>

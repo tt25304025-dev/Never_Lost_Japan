@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
-import { Bookmark, ChevronUp } from "lucide-react";
+import { ChevronUp } from "lucide-react";
 import { fetchCourse } from "@/lib/api";
 
 type Props = {
@@ -81,9 +81,9 @@ export default function CourseHeroCardN3({
                     className="px-1.5 py-0.5 rounded text-[10px] font-bold text-black"
                     style={{ background: "#C8A45D" }}
                   >
-                    {lessonCount}回
+                    {lessonCount} lessons
                   </div>
-                  <Bookmark className="w-[18px] h-[18px] text-[#C8A45D]" strokeWidth={1.5} />
+
                 </div>
                 <ChevronUp className="w-5 h-5 text-[#C1121F]" strokeWidth={2.5} />
               </div>

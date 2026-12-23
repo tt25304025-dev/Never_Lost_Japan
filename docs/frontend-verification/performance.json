@@ -1,0 +1,9 @@
+{
+  "domContentLoadedMs": 460,
+  "loadMs": 462,
+  "firstContentfulPaintMs": 632,
+  "largestContentfulPaintMs": 896,
+  "heroBytes": 493584,
+  "sameOriginScriptBytes": 136684,
+  "scripts": 2
+}

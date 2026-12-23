@@ -15,7 +15,7 @@
 | Health | https://neverlost-japan.longing-lentil.workers.dev/api/v1/health | **PRODUCTION VERIFIED** |
 | Claim Worker into your Cloudflare account | https://dash.cloudflare.com/claim-preview?claimToken=2tkEKIHBgE1_Ah1AL79rvWQLZ74VLgBOLBaq6iHxrXM | **Claim within 60 minutes of deploy** |
 | GitHub repo | https://github.com/tt25304025-dev/Never_Lost_Japan | Exists |
-| Branch | `migration/v1-hono-vite` (local; push pending) | **IMPLEMENTED** |
+| Branch | https://github.com/tt25304025-dev/Never_Lost_Japan/tree/migration/v1-hono-vite | **IMPLEMENTED** |
 
 සිංහල: Preview URL එකෙන් frontend සහ API එකම origin එකෙන් ක්‍රියා කරයි. Cloudflare account එකට claim කිරීමට ඉහත Claim URL භාවිත කරන්න.
 
@@ -78,7 +78,7 @@ Deployed preview health/jlpt/search/spa + private-leak check: pass
 2. **Google OAuth:** Configure provider + callback on the V1 Supabase project; set Worker secrets and `VITE_SUPABASE_*`.
 3. **Cloudflare permanent deploy:** Claim the temporary Worker or run `wrangler login` then `npm run build:web && npm run build -w @neverlost/api` then `npx wrangler deploy` from `apps/api`.
 4. **Distribution rights:** Real videos/PDFs stay unpublished and inaccessible until owner authorizes.
-5. **Git push:** Local repo initialized; push migration branch after owner confirmation if desired.
+5. **Git main merge:** Migration branch pushed; do not merge to `main` until owner reviews.
 
 ---
 
