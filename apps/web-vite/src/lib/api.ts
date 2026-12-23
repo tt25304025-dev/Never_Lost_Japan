@@ -75,7 +75,35 @@ export type Facets = {
 export type AdminStatistics = {
   totalUsers: number; dailyActiveUsers: number; authorizedVideoOpensToday: number; authorizedVideoOpensTotal: number;
   pendingUsers: number; approvedUsers: number; bannedUsers: number;
+  registrations?: {
+    total: number;
+    autoApproved: number;
+    manualApproved: number;
+    pendingReview: number;
+    rejected: number;
+    correctionRequested: number;
+  };
   resources: { total: number; published: number; videos: number; pdfs: number };
+};
+export type NicRegistration = {
+  id: string;
+  userId: string;
+  nicLast4: string | null;
+  nicFormat: "old_9" | "new_12" | "other" | null;
+  validationStatus: "valid" | "pending_review" | "approved" | "rejected" | "correction_requested";
+  validationReason: string | null;
+  approvalMethod: "auto_nic" | "manual_admin" | "eligible_allowlist" | null;
+  termsAcceptedAt: string | null;
+  submittedAt: string;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  updatedAt: string;
+};
+export type AdminRegistrationItem = NicRegistration & {
+  email: string;
+  fullName: string;
+  userStatus: AuthUser["status"];
+  userRole: AuthUser["role"];
 };
 type Eligible = { id: string; email: string; note: string | null; createdAt: string };
 type Audit = { id: string; action: string; resource: string | null; createdAt: string };
@@ -96,11 +124,26 @@ export const fetchCurrentUser = async (signal?: AbortSignal) => {
   try { return (await api<{ user: AuthUser }>(v1 + "/me", { signal }, true)).user; }
   catch (err) { if (err instanceof ApiError && err.status === 401) return null; throw err; }
 };
+export const fetchMyRegistration = (signal?: AbortSignal) =>
+  api<{ user: AuthUser; registration: NicRegistration | null }>(v1 + "/registration", { signal }, true);
+export const submitRegistration = (body: { nic?: string; manualReview?: boolean; reason?: string; termsAccepted: boolean }) =>
+  api<{ user: AuthUser; registration: NicRegistration | null; autoApproved: boolean; alreadyApproved: boolean }>(
+    v1 + "/registration",
+    { method: "POST", body: JSON.stringify(body) },
+    true,
+  );
 
 export const admin = {
   statistics: (signal?: AbortSignal) => api<AdminStatistics>(v1 + "/admin/statistics", { signal }, true),
   users: (q: string, page: number, signal?: AbortSignal) => api<Paginated<AuthUser>>(query(v1 + "/admin/users", { q, page }), { signal }, true),
   status: (id: string, status: string) => api(v1 + "/admin/users/" + key(id) + "/status", { method: "PATCH", body: JSON.stringify({ status }) }, true),
+  registrations: (status: string, q: string, page: number, signal?: AbortSignal) =>
+    api<Paginated<AdminRegistrationItem>>(query(v1 + "/admin/registrations", { status: status === "all" ? undefined : status, q, page }), { signal }, true),
+  reviewRegistration: (userId: string, decision: "approve" | "reject" | "request_correction", reason?: string) =>
+    api<{ user: AuthUser; registration: NicRegistration }>(v1 + "/admin/registrations/" + key(userId) + "/review", {
+      method: "POST",
+      body: JSON.stringify({ decision, reason }),
+    }, true),
   eligible: (signal?: AbortSignal) => api<{ items: Eligible[] }>(v1 + "/admin/eligible-accounts", { signal }, true),
   allow: (email: string, note: string) => api(v1 + "/admin/eligible-accounts", { method: "POST", body: JSON.stringify({ email, note }) }, true),
   remove: (email: string) => api(v1 + "/admin/eligible-accounts/" + key(email), { method: "DELETE" }, true),

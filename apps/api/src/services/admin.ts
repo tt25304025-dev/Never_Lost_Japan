@@ -26,6 +26,24 @@ export function getStatistics(env: AppEnv) {
     dailyActiveUsers: activeUserIds.size,
     authorizedVideoOpensToday: videoOpensToday,
     authorizedVideoOpensTotal: store.videoOpens.length,
+    registrations: {
+      total: store.nicRegistrations.size,
+      autoApproved: [...store.nicRegistrations.values()].filter(
+        (r) => r.validationStatus === "approved" && r.approvalMethod === "auto_nic",
+      ).length,
+      manualApproved: [...store.nicRegistrations.values()].filter(
+        (r) => r.validationStatus === "approved" && r.approvalMethod === "manual_admin",
+      ).length,
+      pendingReview: [...store.nicRegistrations.values()].filter(
+        (r) => r.validationStatus === "pending_review",
+      ).length,
+      rejected: [...store.nicRegistrations.values()].filter(
+        (r) => r.validationStatus === "rejected",
+      ).length,
+      correctionRequested: [...store.nicRegistrations.values()].filter(
+        (r) => r.validationStatus === "correction_requested",
+      ).length,
+    },
     resources: {
       total: resources.length,
       videos: resources.filter((r) => r.resource_type === "video").length,

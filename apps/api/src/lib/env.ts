@@ -30,6 +30,7 @@ const envSchema = z.object({
   MEDIA_PILOT_RESOURCE_CODES: z.string().optional().default(""),
   MEDIA_PILOT_ACCOUNT_EMAILS: z.string().optional().default(""),
   PDF_STORAGE_PROVIDER: z.string().optional().default("local_filesystem"),
+  NIC_FINGERPRINT_SECRET: z.string().optional().default(""),
 });
 
 export type AppEnv = z.infer<typeof envSchema>;
@@ -83,6 +84,7 @@ export type WorkerBindings = {
   MEDIA_PILOT_RESOURCE_CODES?: string;
   MEDIA_PILOT_ACCOUNT_EMAILS?: string;
   PDF_STORAGE_PROVIDER?: string;
+  NIC_FINGERPRINT_SECRET?: string;
   ASSETS?: Fetcher;
   API_RATE_LIMIT?: { limit(options: { key: string }): Promise<{ success: boolean }> };
 };

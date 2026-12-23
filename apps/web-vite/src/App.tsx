@@ -1,8 +1,9 @@
 import { lazy, Suspense } from "react";
 import { Loading, StatusPage } from "@/components/PageFrame";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Route, Routes } from "react-router-dom";
 import HomePage from "@/pages/HomePage";
 const LoginPage = lazy(() => import("@/pages/LoginPage"));
+const RegisterPage = lazy(() => import("@/pages/RegisterPage"));
 const DashboardPage = lazy(() => import("@/pages/DashboardPage"));
 const SearchPage = lazy(() => import("@/pages/SearchPage"));
 const PdfLibraryPage = lazy(() => import("@/pages/PdfLibraryPage"));
@@ -29,7 +30,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<Navigate to="/login" replace />} />
+      <Route path="/register" element={<RegisterPage />} />
       <Route path="/dashboard" element={<DashboardPage />} />
       <Route path="/search" element={<SearchPage />} />
       <Route path="/library/pdfs" element={<PdfLibraryPage />} />

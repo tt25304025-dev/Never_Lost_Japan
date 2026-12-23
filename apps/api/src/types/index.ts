@@ -157,3 +157,37 @@ export interface MediaAccessResult {
     note?: string;
   };
 }
+
+export type RegistrationValidationStatus =
+  | "valid"
+  | "pending_review"
+  | "approved"
+  | "rejected"
+  | "correction_requested";
+
+export type RegistrationApprovalMethod =
+  | "auto_nic"
+  | "manual_admin"
+  | "eligible_allowlist";
+
+export interface NicRegistrationRecord {
+  id: string;
+  userId: string;
+  nicLast4: string | null;
+  nicFormat: "old_9" | "new_12" | "other" | null;
+  validationStatus: RegistrationValidationStatus;
+  validationReason: string | null;
+  approvalMethod: RegistrationApprovalMethod | null;
+  termsAcceptedAt: string | null;
+  submittedAt: string;
+  reviewedAt: string | null;
+  reviewedBy: string | null;
+  updatedAt: string;
+}
+
+export interface AdminRegistrationItem extends NicRegistrationRecord {
+  email: string;
+  fullName: string;
+  userStatus: UserProfile["status"];
+  userRole: UserRole;
+}

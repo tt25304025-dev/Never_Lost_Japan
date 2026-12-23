@@ -1,5 +1,5 @@
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { fetchFacets, resourceTitle, searchResources } from "@/lib/api";
 import { useLoad } from "@/lib/useLoad";
@@ -9,6 +9,10 @@ const levels = ["N1", "N2", "N3", "N4", "N5"];
 
 export default function ResourceBrowser({ pdfOnly = false }: { pdfOnly?: boolean }) {
   const [params, setParams] = useSearchParams();
+  const latestParams = useRef(params);
+  useEffect(() => {
+    latestParams.current = params;
+  }, [params]);
   const q = params.get("q") ?? "";
   const type = pdfOnly ? "pdf" : params.get("type") ?? "";
   const level = params.get("level") ?? "";
@@ -32,16 +36,15 @@ export default function ResourceBrowser({ pdfOnly = false }: { pdfOnly?: boolean
     .map((entry) => [entry.slug, entry.title || entry.slug])), [facets.value, level]);
 
   function change(name: string, value: string) {
-    setParams((old) => {
-      const next = new URLSearchParams(old);
-      if (name !== "page") next.delete("page");
-      if (name === "category" || name === "type") next.delete("subcategory");
-      if (name === "level" || name === "type") next.delete("course");
-      if (name === "type") next.delete("category");
-      if (value) next.set(name, value);
-      else next.delete(name);
-      return next;
-    }, { replace: name === "q" });
+    const next = new URLSearchParams(latestParams.current);
+    if (name !== "page") next.delete("page");
+    if (name === "category" || name === "type") next.delete("subcategory");
+    if (name === "level" || name === "type") next.delete("course");
+    if (name === "type") next.delete("category");
+    if (value) next.set(name, value);
+    else next.delete(name);
+    latestParams.current = next;
+    setParams(next, { replace: name === "q" });
   }
 
   function select(label: string, name: string, value: string, options: [string, string][]) {

@@ -27,3 +27,15 @@ export const eligibleAccountSchema = z.object({
 export const publicationSchema = z.object({
   is_published: z.boolean(),
 });
+
+export const nicRegistrationSchema = z.object({
+  nic: z.string().max(40).optional().default(""),
+  manualReview: z.boolean().optional().default(false),
+  reason: z.string().max(500).optional(),
+  termsAccepted: z.boolean(),
+});
+
+export const registrationReviewSchema = z.object({
+  decision: z.enum(["approve", "reject", "request_correction"]),
+  reason: z.string().max(500).optional(),
+});

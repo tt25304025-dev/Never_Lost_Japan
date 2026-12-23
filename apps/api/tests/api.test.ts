@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { normalizeSearchText, compactNormalized } from "../src/lib/normalize";
 import { setupApp, api, testEnv } from "./helpers";
@@ -164,15 +164,31 @@ describe("pagination", () => {
 });
 
 describe("catalogue integrity", () => {
-  it("public fixture retains 2664 resources without private refs", () => {
-    const full = JSON.parse(
-      readFileSync(resolve(__dirname, "../fixtures/public_catalogue.json"), "utf8"),
+  it("committed fixtures retain resources without private refs", () => {
+    const slim = JSON.parse(
+      readFileSync(resolve(__dirname, "../fixtures/slim_catalogue.json"), "utf8"),
     ) as ResourceRecord[];
-    expect(full.length).toBe(2664);
-    const blob = JSON.stringify(full);
+    const mocks = JSON.parse(
+      readFileSync(resolve(__dirname, "../fixtures/published_mocks.json"), "utf8"),
+    ) as ResourceRecord[];
+    expect(slim.length).toBeGreaterThan(0);
+    expect(mocks.length).toBeGreaterThan(0);
+    const blob = JSON.stringify([...slim, ...mocks]);
     expect(blob).not.toMatch(/google_drive_file_id/);
     expect(blob).not.toMatch(/private_storage_reference/);
   });
+
+  const publicCataloguePath = resolve(__dirname, "../fixtures/public_catalogue.json");
+  it.skipIf(!existsSync(publicCataloguePath))(
+    "public fixture retains 2664 resources without private refs",
+    () => {
+      const full = JSON.parse(readFileSync(publicCataloguePath, "utf8")) as ResourceRecord[];
+      expect(full.length).toBe(2664);
+      const blob = JSON.stringify(full);
+      expect(blob).not.toMatch(/google_drive_file_id/);
+      expect(blob).not.toMatch(/private_storage_reference/);
+    },
+  );
 
   it("forbids synthetic auth in production env parse", async () => {
     const app = setupApp();

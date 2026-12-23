@@ -2,6 +2,7 @@ import type {
   AuditEvent,
   DailyActivityEvent,
   EligibleGoogleAccount,
+  NicRegistrationRecord,
   ResourceRecord,
   UserProfile,
   VideoOpenEvent,
@@ -17,6 +18,8 @@ export interface MemoryStore {
   audit: AuditEvent[];
   dailyActivity: DailyActivityEvent[];
   videoOpens: VideoOpenEvent[];
+  nicRegistrations: Map<string, NicRegistrationRecord>;
+  nicFingerprints: Map<string, string>; // fingerprint -> userId
 }
 
 let store: MemoryStore | null = null;
@@ -48,6 +51,8 @@ export function createEmptyStore(): MemoryStore {
     audit: [],
     dailyActivity: [],
     videoOpens: [],
+    nicRegistrations: new Map(),
+    nicFingerprints: new Map(),
   };
 }
 

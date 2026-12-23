@@ -2,12 +2,13 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { admin } from "@/lib/api";
+import { formatValidationReason, maskNicDisplay } from "@/lib/nic";
 import { useLoad } from "@/lib/useLoad";
 import { useSession } from "@/lib/session";
 import { Loading, PageFrame, Pagination, Problem, RequireAccount } from "@/components/PageFrame";
 
 const tabs = [
-  ["overview", "Overview"], ["users", "Users"], ["eligibility", "Google eligibility"],
+  ["overview", "Overview"], ["registrations", "Registrations"], ["users", "Users"], ["eligibility", "Google eligibility"],
   ["resources", "Resources"], ["audit", "Audit history"],
 ] as const;
 
@@ -18,6 +19,10 @@ function Dashboard() {
   const metrics = [
     ["Total users", value.totalUsers], ["Daily active users", value.dailyActiveUsers],
     ["Pending accounts", value.pendingUsers], ["Approved accounts", value.approvedUsers], ["Banned accounts", value.bannedUsers],
+    ["Total registrations", value.registrations?.total ?? 0],
+    ["Auto-approved NICs", value.registrations?.autoApproved ?? 0],
+    ["Pending NIC reviews", value.registrations?.pendingReview ?? 0],
+    ["Rejected registrations", value.registrations?.rejected ?? 0],
     ["Authorized video opens today", value.authorizedVideoOpensToday], ["Authorized video opens, all time", value.authorizedVideoOpensTotal],
     ["Resources", value.resources.total], ["Videos", value.resources.videos], ["PDFs", value.resources.pdfs],
     ["Published resources", value.resources.published],
@@ -197,6 +202,117 @@ function Resources() {
   </>;
 }
 
+function Registrations() {
+  const [status, setStatus] = useState("all");
+  const [q, setQ] = useState("");
+  const [page, change] = useState(1);
+  const [note, setNote] = useState("");
+  const action = useMutation();
+  const { user } = useSession();
+  const load = useCallback((signal: AbortSignal) => {
+    void action.revision;
+    return admin.registrations(status, q, page, signal);
+  }, [status, q, page, action.revision]);
+  const { value, error } = useLoad(load, 220);
+
+  return <>
+    <div className="grid gap-3 sm:grid-cols-3">
+      <label className="nl-label">Filter status
+        <select className="nl-input" value={status} onChange={(e) => { setStatus(e.target.value); change(1); }}>
+          <option value="all">All</option>
+          <option value="pending_review">Pending review</option>
+          <option value="correction_requested">Correction requested</option>
+          <option value="approved">Approved</option>
+          <option value="rejected">Rejected</option>
+        </select>
+      </label>
+      <label className="nl-label">Search registrations
+        <input className="nl-input" type="search" maxLength={200} value={q} onChange={(e) => { setQ(e.target.value); change(1); }} placeholder="Email, name, or last 4" />
+      </label>
+      <label className="nl-label">Review note (optional)
+        <input className="nl-input" type="text" maxLength={300} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Reason for reject / correction" />
+      </label>
+    </div>
+    {action.notice}
+    {error ? <Problem error={error} /> : !value ? <Loading>Loading registrations…</Loading> : <>
+      {!value.items.length && <p role="status">No matching registrations.</p>}
+      <ul className="space-y-3">{value.items.map((row) => {
+        const isDuplicate = row.validationReason === "duplicate_nic";
+        const isBanned = row.userStatus === "banned";
+        return <li key={row.id} className="nl-panel flex flex-wrap items-start justify-between gap-4">
+          <div className="min-w-0 space-y-1">
+            <p className="break-words font-semibold">{row.fullName}</p>
+            <p className="break-all text-sm text-white/70">{row.email}</p>
+            <p className="text-sm text-[#C8A45D]">
+              {row.validationStatus.replaceAll("_", " ")} · {row.approvalMethod ? row.approvalMethod.replaceAll("_", " ") : "unapproved"}
+            </p>
+            <p className="text-xs text-white/75">
+              NIC: {maskNicDisplay(row.nicLast4, row.nicFormat)} · Reason: {formatValidationReason(row.validationReason)}
+            </p>
+            <p className="text-xs text-white/60">
+              Submitted: {new Date(row.submittedAt).toLocaleString("en", { timeZone: "Asia/Tokyo", timeZoneName: "short" })}
+            </p>
+          </div>
+          {row.userId !== user?.id && <div className="flex flex-wrap gap-2">
+            {row.validationStatus !== "approved" && !isBanned && (
+              <button
+                className="nl-button"
+                disabled={action.busy || isDuplicate}
+                title={isDuplicate ? "Resolve duplicate NIC ownership conflict before approving" : undefined}
+                onClick={() => action.confirm({
+                  title: "Approve registration for " + row.email + "?",
+                  run: () => admin.reviewRegistration(row.userId, "approve", note.trim() || undefined),
+                  message: "Registration approved.",
+                })}
+              >
+                Approve
+              </button>
+            )}
+            {row.validationStatus !== "correction_requested" && (
+              <button
+                className="nl-button"
+                disabled={action.busy}
+                onClick={() => action.confirm({
+                  title: "Request correction from " + row.email + "?",
+                  run: () => admin.reviewRegistration(row.userId, "request_correction", note.trim() || undefined),
+                  message: "Correction requested.",
+                })}
+              >
+                Request correction
+              </button>
+            )}
+            {row.validationStatus !== "rejected" && (
+              <button
+                className="nl-button"
+                disabled={action.busy}
+                onClick={() => action.confirm({
+                  title: "Reject registration for " + row.email + "?",
+                  run: () => admin.reviewRegistration(row.userId, "reject", note.trim() || undefined),
+                  message: "Registration rejected.",
+                })}
+              >
+                Reject
+              </button>
+            )}
+            <button
+              className="nl-button"
+              disabled={action.busy}
+              onClick={() => action.confirm({
+                title: (isBanned ? "Unban " : "Ban ") + row.email + "?",
+                run: () => admin.status(row.userId, isBanned ? "approved" : "banned"),
+                message: isBanned ? "Account unbanned." : "Account banned.",
+              })}
+            >
+              {isBanned ? "Unban" : "Ban"}
+            </button>
+          </div>}
+        </li>;
+      })}</ul>
+      <Pagination result={value} change={change} />
+    </>}
+  </>;
+}
+
 function Audit() {
   const [page, change] = useState(1);
   const load = useCallback((signal: AbortSignal) => admin.audit(page, signal), [page]);
@@ -217,7 +333,7 @@ function Audit() {
 function ControlPanel() {
   const [params] = useSearchParams();
   const current = tabs.find(([tab]) => tab === params.get("tab"))?.[0] ?? "overview";
-  const section = { overview: Dashboard, users: Users, eligibility: Eligibility, resources: Resources, audit: Audit };
+  const section = { overview: Dashboard, registrations: Registrations, users: Users, eligibility: Eligibility, resources: Resources, audit: Audit };
   const Screen = section[current];
 
   return <PageFrame title="Admin control panel">

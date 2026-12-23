@@ -2,6 +2,7 @@
 import { createServer } from "node:http";
 import { createApp } from "../../api/src/app";
 
+const port = Number(process.env.PLAYWRIGHT_API_PORT || 18787);
 const app = createApp();
 createServer(async (incoming, outgoing) => {
   try {
@@ -11,7 +12,7 @@ createServer(async (incoming, outgoing) => {
     for (const [name, value] of Object.entries(incoming.headers)) {
       if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
     }
-    const response = await app.fetch(new Request("http://127.0.0.1:18787" + incoming.url, {
+    const response = await app.fetch(new Request(`http://127.0.0.1:${port}` + incoming.url, {
       method: incoming.method,
       headers,
       ...(parts.length ? { body: Buffer.concat(parts) } : {}),
@@ -24,4 +25,4 @@ createServer(async (incoming, outgoing) => {
   } catch {
     outgoing.writeHead(500).end("Test server error");
   }
-}).listen(18787, "127.0.0.1");
+}).listen(port, "127.0.0.1");
