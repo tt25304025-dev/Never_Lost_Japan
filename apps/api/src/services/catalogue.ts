@@ -315,3 +315,29 @@ export function setPublication(code: string, published: boolean, actorId: string
     details: { is_published: published }, ip: null, userAgent: null });
   return publicResourceView(r);
 }
+
+export function bulkPublishRightsClearedVideos(actorId: string) {
+  let publishedCount = 0;
+  for (const r of getStore().resources) {
+    if (
+      r.resource_type === "video" &&
+      r.storage_provider === "google_drive" &&
+      r.distribution_rights_status === "verified_approved" &&
+      r.publication_eligible &&
+      r.review_status !== "pending_review" &&
+      !r.is_published
+    ) {
+      r.is_published = true;
+      publishedCount += 1;
+    }
+  }
+  recordAudit({
+    actorUserId: actorId,
+    action: "resource.bulk_publish_videos",
+    resource: "videos",
+    details: { publishedCount },
+    ip: null,
+    userAgent: null,
+  });
+  return { publishedCount };
+}

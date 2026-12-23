@@ -196,9 +196,60 @@ describe("Google Drive media provider", () => {
     expect((await api(app, "/api/v1/resources/DRIVE-VID-001/access?op=watch", { user: "admin", env: restricted })).res.status).toBe(200);
   });
 
-  it("denies unpublished Drive resources before capability issuance", async () => {
-    const app = mount(driveResource({ is_published: false }));
-    const denied = await api(app, "/api/v1/resources/DRIVE-VID-001/access?op=watch", { user: "admin", env: delivery });
-    expect(denied.json).toMatchObject({ error: { code: "NOT_PUBLISHED" } });
+  it("denies unpublished Drive resources to students while allowing private admin preview", async () => {
+    stubDrive();
+    const unpublished = driveResource({
+      resource_id: "22222222-2222-4222-8222-222222222222",
+      public_resource_code: "VID-N1-KANJI-999",
+      is_published: false,
+      publication_eligible: false,
+      distribution_rights_status: "unverified",
+      review_status: "pending_review",
+      download_allowed: false,
+    });
+    const app = mount(unpublished);
+    const prodCatalogue = testEnv({ ...delivery, DEV_EXPOSE_CATALOGUE_METADATA: "false" });
+    const studentDenied = await api(app, "/api/v1/resources/VID-N1-KANJI-999/access?op=watch", { user: "student", env: prodCatalogue });
+    expect(studentDenied.json).toMatchObject({ error: { code: "NOT_PUBLISHED" } });
+    expect((await api(app, "/api/v1/resources/VID-N1-KANJI-999", { user: "student", env: prodCatalogue })).res.status).toBe(404);
+
+    const adminResource = await api(app, "/api/v1/resources/VID-N1-KANJI-999", { user: "admin", env: prodCatalogue });
+    expect(adminResource.res.status).toBe(200);
+    const adminGrant = await api(app, "/api/v1/resources/VID-N1-KANJI-999/access?op=watch", { user: "admin", env: delivery });
+    expect(adminGrant.res.status).toBe(200);
+    const url = (adminGrant.json as { capability: { url: string } }).capability.url;
+    const ranged = await api(app, url, { env: delivery, headers: { Range: "bytes=0-15" } });
+    expect(ranged.res.status).toBe(206);
+
+    const adminDownloadDenied = await api(app, "/api/v1/resources/VID-N1-KANJI-999/download", { user: "admin", env: delivery });
+    expect(adminDownloadDenied.json).toMatchObject({ error: { code: "DOWNLOAD_NOT_ALLOWED" } });
+  });
+
+  it("bulk-publishes only distribution-rights-cleared videos and leaves unverified videos unpublished", async () => {
+    const cleared = driveResource({
+      resource_id: "33333333-3333-4333-8333-333333333333",
+      public_resource_code: "VID-N1-CLEARED-001",
+      is_published: false,
+      publication_eligible: true,
+      distribution_rights_status: "verified_approved",
+      review_status: "renamed_verified",
+    });
+    const unverified = driveResource({
+      resource_id: "44444444-4444-4444-8444-444444444444",
+      public_resource_code: "VID-N1-UNVERIFIED-001",
+      is_published: false,
+      publication_eligible: false,
+      distribution_rights_status: "unverified",
+      review_status: "renamed_verified",
+    });
+    const app = setupApp([...(slimCatalogue as ResourceRecord[]), ...(publishedMocks as ResourceRecord[]), cleared, unverified]);
+
+    expect((await api(app, "/api/v1/admin/resources/bulk-publish-videos", { method: "POST", user: "student" })).res.status).toBe(403);
+    const bulk = await api(app, "/api/v1/admin/resources/bulk-publish-videos", { method: "POST", user: "admin" });
+    expect(bulk.res.status).toBe(200);
+    expect(bulk.json).toMatchObject({ publishedCount: 1 });
+    const prodCatalogue = testEnv({ DEV_EXPOSE_CATALOGUE_METADATA: "false" });
+    expect((await api(app, "/api/v1/resources/VID-N1-CLEARED-001", { user: "student", env: prodCatalogue })).res.status).toBe(200);
+    expect((await api(app, "/api/v1/resources/VID-N1-UNVERIFIED-001", { user: "student", env: prodCatalogue })).res.status).toBe(404);
   });
 });

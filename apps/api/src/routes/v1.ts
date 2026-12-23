@@ -40,7 +40,7 @@ import {
 import { syntheticContent } from "../media/synthetic-content";
 import { syntheticWatchUser } from "../media/synthetic-watch";
 import { authorizeMediaAccess, resolveDriveFileId, resolvePrivateReference } from "../media/providers";
-import { assertPilotAccess } from "../media/pilot-access";
+import { assertPilotAccess, isAdminPreviewUser } from "../media/pilot-access";
 import { readDriveCapability } from "../media/drive-capability";
 import { proxyDriveMedia } from "../media/drive-delivery";
 import { requirePdfBytes, servePdfBytes } from "../media/pdf-delivery";
@@ -50,13 +50,17 @@ import { AppError } from "../lib/errors";
 const resourceCode = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const mediaOperation = z.enum(["watch", "read", "download"]);
 
+function canExposeUnpublished(c: Context<{ Bindings: WorkerBindings; Variables: AppVariables }>) {
+  return c.get("env").DEV_EXPOSE_CATALOGUE_METADATA || isAdminPreviewUser(c.get("user"));
+}
+
 async function findResource(c: Context<{ Bindings: WorkerBindings; Variables: AppVariables }>, publishedOnly: boolean) {
   const code = resourceCode.parse(c.req.param("code"));
   const repo = c.get("repository");
   const row = repo
     ? (await repo.resources({ code, page: 1, pageSize: 1, publishedOnly })).items[0]
     : catalogue.findResourceEntity(code);
-  if (!row) throw new AppError("NOT_FOUND", "Resource not found", 404);
+  if (!row || (publishedOnly && !row.is_published)) throw new AppError("NOT_FOUND", "Resource not found", 404);
   return row;
 }
 
@@ -84,31 +88,27 @@ v1.get("/health", async (c) => {
 });
 
 v1.get("/levels", async (c) => {
-  const env = c.get("env");
   return c.json({
-    levels: catalogue.listLevels(env.DEV_EXPOSE_CATALOGUE_METADATA, await courseRows(c)),
+    levels: catalogue.listLevels(canExposeUnpublished(c), await courseRows(c)),
   });
 });
 
 v1.get("/courses", async (c) => {
-  const env = c.get("env");
   const level = c.req.query("level");
   if (!level) throw new AppError("VALIDATION", "level query required", 400);
-  return c.json(catalogue.listJlptLevel(level, env.DEV_EXPOSE_CATALOGUE_METADATA, await courseRows(c, level)));
+  return c.json(catalogue.listJlptLevel(level, canExposeUnpublished(c), await courseRows(c, level)));
 });
 
 v1.get("/courses/:id/lessons", async (c) => {
-  const env = c.get("env");
   const level = c.req.query("level");
   if (!level) throw new AppError("VALIDATION", "level query required", 400);
   return c.json(
-    catalogue.getCourse(level, c.req.param("id"), env.DEV_EXPOSE_CATALOGUE_METADATA,
+    catalogue.getCourse(level, c.req.param("id"), canExposeUnpublished(c),
       await courseRows(c, level, c.req.param("id"))),
   );
 });
 
 v1.get("/resources", async (c) => {
-  const env = c.get("env");
   const q = paginationSchema.extend({
     type: searchQuerySchema.shape.type,
     level: searchQuerySchema.shape.level,
@@ -120,20 +120,20 @@ v1.get("/resources", async (c) => {
     level: c.req.query("level") || undefined,
     category: c.req.query("category") || undefined,
   });
-  return c.json(await resourcePage(c.get("repository"), { ...q, publishedOnly: !env.DEV_EXPOSE_CATALOGUE_METADATA }));
+  return c.json(await resourcePage(c.get("repository"), { ...q, publishedOnly: !canExposeUnpublished(c) }));
 });
 
 v1.get("/resources/:code", async (c) => {
-  const env = c.get("env");
   const repository = c.get("repository");
+  const publishedOnly = !canExposeUnpublished(c);
   if (repository) {
-    const row = await findResource(c, !env.DEV_EXPOSE_CATALOGUE_METADATA);
+    const row = await findResource(c, publishedOnly);
     return c.json(publicResourceView(row));
   }
   return c.json(
     catalogue.getResourceByCode(
       c.req.param("code"),
-      !env.DEV_EXPOSE_CATALOGUE_METADATA,
+      publishedOnly,
     ),
   );
 });
@@ -156,7 +156,8 @@ v1.get("/search", async (c) => {
     category: c.req.query("category") || undefined,
   });
   const repository = c.get("repository");
-  if (repository) return c.json(await resourcePage(repository, { ...q, courseSlug: q.course, publishedOnly: true }));
+  const publishedOnly = !isAdminPreviewUser(c.get("user"));
+  if (repository) return c.json(await resourcePage(repository, { ...q, courseSlug: q.course, publishedOnly }));
   return c.json(
     catalogue.searchResources(q.q, {
       page: q.page,
@@ -166,7 +167,7 @@ v1.get("/search", async (c) => {
       category: q.category,
       subcategory: q.subcategory,
       course: q.course,
-      publishedOnly: true, // search always published-only
+      publishedOnly,
     }),
   );
 });
@@ -204,7 +205,7 @@ v1.post("/registration", async (c) => {
 
 v1.get("/resources/:code/access", async (c) => {
   const user = assertApproved(c.get("user"));
-  const resource = await findResource(c, Boolean(c.get("repository")));
+  const resource = await findResource(c, Boolean(c.get("repository")) && !isAdminPreviewUser(user));
   const op = mediaOperation.parse(c.req.query("op") ?? (resource.resource_type === "video" ? "watch" : "read"));
   const result = await authorizeMediaAccess(user, resource, op, c.get("env"), c.get("repository"));
   if (!result.allowed) {
@@ -215,7 +216,7 @@ v1.get("/resources/:code/access", async (c) => {
 
 v1.get("/resources/:code/download", async (c) => {
   const user = assertApproved(c.get("user"));
-  const resource = await findResource(c, Boolean(c.get("repository")));
+  const resource = await findResource(c, Boolean(c.get("repository")) && !isAdminPreviewUser(user));
   const result = await authorizeMediaAccess(user, resource, "download", c.get("env"), c.get("repository"));
   if (!result.allowed) {
     throw new AppError("ACCESS_DENIED", result.reason || "Access denied", 403);
@@ -232,7 +233,7 @@ v1.get("/resources/:code/capability/renew", async (c) => {
   if (capability.code !== code || capability.userId !== user.id) {
     throw new AppError("FORBIDDEN", "Media capability does not belong to this account", 403);
   }
-  const resource = await findResource(c, Boolean(c.get("repository")));
+  const resource = await findResource(c, Boolean(c.get("repository")) && !isAdminPreviewUser(user));
   if (resource.resource_id !== capability.resourceId) throw new AppError("NOT_FOUND", "Resource not found", 404);
   const result = await authorizeMediaAccess(user, resource, capability.operation, env, c.get("repository"));
   if (!result.allowed) throw new AppError("ACCESS_DENIED", result.reason || "Access denied", 403);
@@ -265,9 +266,11 @@ v1.get("/media/pdf/:code", async (c) => {
   if (!resource || resource.resource_id !== capability.resourceId || resource.resource_type !== "pdf") {
     throw new AppError("NOT_FOUND", "Resource not found", 404);
   }
-  if (!resource.is_published || !resource.publication_eligible ||
-      resource.distribution_rights_status !== "verified_approved" ||
-      resource.review_status === "pending_review") {
+  if (!isAdminPreviewUser(account) && (
+    !resource.is_published || !resource.publication_eligible ||
+    resource.distribution_rights_status !== "verified_approved" ||
+    resource.review_status === "pending_review"
+  )) {
     throw new AppError("ACCESS_DENIED", "Resource access denied", 403);
   }
   if (operation === "download" && resource.download_allowed !== true) {
@@ -324,9 +327,11 @@ v1.get("/media/drive/:code", async (c) => {
   if (!resource || resource.resource_id !== capability.resourceId || resource.storage_provider !== "google_drive") {
     throw new AppError("NOT_FOUND", "Resource not found", 404);
   }
-  if (!resource.is_published || !resource.publication_eligible ||
-      resource.distribution_rights_status !== "verified_approved" ||
-      resource.review_status === "pending_review") {
+  if (!isAdminPreviewUser(account) && (
+    !resource.is_published || !resource.publication_eligible ||
+    resource.distribution_rights_status !== "verified_approved" ||
+    resource.review_status === "pending_review"
+  )) {
     throw new AppError("ACCESS_DENIED", "Resource access denied", 403);
   }
   if (operation === "download" && resource.download_allowed !== true) {
@@ -424,6 +429,15 @@ v1.patch("/admin/resources/:code/publication", async (c) => {
   const resource = repo ? publicResourceView(await repo.setPublication(admin.id, code, body.is_published))
     : catalogue.setPublication(code, body.is_published, admin.id);
   return c.json({ resource });
+});
+
+v1.post("/admin/resources/bulk-publish-videos", async (c) => {
+  const admin = assertAdmin(c.get("user"));
+  const repo = c.get("repository");
+  const result = repo
+    ? await repo.bulkPublishRightsClearedVideos(admin.id)
+    : catalogue.bulkPublishRightsClearedVideos(admin.id);
+  return c.json(result);
 });
 
 v1.get("/admin/audit", async (c) => {

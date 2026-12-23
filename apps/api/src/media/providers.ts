@@ -9,7 +9,7 @@ import { assertDriveFileId } from "./drive-delivery";
 import { localPrivateStorage } from "./private-storage";
 import { localMediaBytes } from "./pdf-delivery";
 import { driveCredentialConfigured } from "./drive-auth";
-import { assertPilotAccess } from "./pilot-access";
+import { assertPilotAccess, isAdminPreviewUser } from "./pilot-access";
 
 export interface MediaIssueContext {
   env: AppEnv;
@@ -204,14 +204,20 @@ export async function authorizeMediaAccess(
   if (user.status !== "approved" && user.status !== "administrator") {
     throw new AppError("PENDING_ELIGIBILITY", "Account awaiting approval", 403);
   }
-  if (!resource.is_published) {
-    throw new AppError("NOT_PUBLISHED", "Resource is not published", 403);
-  }
-  if (resource.distribution_rights_status !== "verified_approved") {
-    throw new AppError("RIGHTS_UNVERIFIED", "Distribution rights not verified", 403);
-  }
-  if (!resource.publication_eligible) {
-    throw new AppError("NOT_ELIGIBLE", "Resource not publication-eligible", 403);
+  const adminPreview = isAdminPreviewUser(user);
+  if (!adminPreview) {
+    if (!resource.is_published) {
+      throw new AppError("NOT_PUBLISHED", "Resource is not published", 403);
+    }
+    if (resource.distribution_rights_status !== "verified_approved") {
+      throw new AppError("RIGHTS_UNVERIFIED", "Distribution rights not verified", 403);
+    }
+    if (!resource.publication_eligible) {
+      throw new AppError("NOT_ELIGIBLE", "Resource not publication-eligible", 403);
+    }
+    if (resource.review_status === "pending_review") {
+      throw new AppError("ACCESS_DENIED", "Resource access denied", 403);
+    }
   }
   if (operation === "watch" && resource.resource_type !== "video") {
     throw new AppError("INVALID_OPERATION", "Watch requires a video resource", 400);
@@ -222,7 +228,7 @@ export async function authorizeMediaAccess(
   if (operation === "download" && resource.download_allowed !== true) {
     throw new AppError("DOWNLOAD_NOT_ALLOWED", "Download is not permitted for this resource", 403);
   }
-  if (resource.review_status === "pending_review" || (repository && resource.storage_provider === "synthetic")) {
+  if (repository && resource.storage_provider === "synthetic") {
     throw new AppError("ACCESS_DENIED", "Resource access denied", 403);
   }
 
