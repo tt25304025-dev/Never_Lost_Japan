@@ -31,7 +31,7 @@ test("new user registers with valid Sri Lankan NIC and gets immediate auto-appro
 
   await expect(page.getByRole("heading", { name: "Registration approved automatically" })).toBeVisible();
   await page.getByRole("link", { name: "Go to courses" }).click();
-  await expect(page).toHaveURL(/\/japanese\/nihongo-mori/);
+  await expect(page).toHaveURL(/\/videos/);
 });
 
 test("returning approved user does not need to enter NIC again", async ({ page }) => {
@@ -42,7 +42,7 @@ test("returning approved user does not need to enter NIC again", async ({ page }
 
 test("banned user cannot complete registration", async ({ page }) => {
   await login(page, "banned", "/register");
-  await expect(page.getByRole("heading", { name: "Account banned" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Access suspended" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Complete Registration" })).toHaveCount(0);
 });
 
