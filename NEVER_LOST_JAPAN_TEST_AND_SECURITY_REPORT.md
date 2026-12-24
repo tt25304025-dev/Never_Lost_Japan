@@ -38,6 +38,10 @@
 - `node apps/api/scripts/verify-release.mjs`: Passed (`Production browser bundle passed the private-marker scan.`)
 - `npm audit --omit=dev`: **0 vulnerabilities**
 
+- **GitHub Actions CI**:
+  - PR #4 (`https://github.com/tt25304025-dev/Never_Lost_Japan/pull/4`): Run `51442851394` — **PASSED** (`api` + `web`).
+  - `main` (`497bd47`): Run `51443266406` — **PASSED** (`api` + `web`).
+
 ## 2. Security Audit Summary
 
 - **Access Control & Isolation**:
