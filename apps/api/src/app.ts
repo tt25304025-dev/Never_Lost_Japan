@@ -30,14 +30,23 @@ export function createApp() {
         "X-Request-Id",
         "X-Test-User",
       ],
-      allowMethods: ["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
       maxAge: 86400,
     });
     return middleware(c, next);
   });
-  app.use("*", bodyLimit({ maxSize: 16_384, onError: () => {
-    throw new AppError("PAYLOAD_TOO_LARGE", "Request body is too large", 413);
-  } }));
+  const jsonBodyLimit = bodyLimit({
+    maxSize: 16_384,
+    onError: () => {
+      throw new AppError("PAYLOAD_TOO_LARGE", "Request body is too large", 413);
+    },
+  });
+  app.use("*", async (c, next) => {
+    if (c.req.method === "PUT" && /^\/api\/v1\/submissions\/[^/]+\/upload$/.test(c.req.path)) {
+      return next();
+    }
+    return jsonBodyLimit(c, next);
+  });
   app.use("*", requestContext);
 
   app.route("/", legacy);
