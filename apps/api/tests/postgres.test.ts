@@ -32,6 +32,9 @@ beforeAll(async () => {
     "005_private_storage_lookup.sql",
     "006_pdf_media_recording.sql",
     "007_nic_registration.sql",
+    "008_admin_preview_and_bulk_publish.sql",
+    "009_catalogue_filters_and_indexes.sql",
+    "010_learner_experience.sql",
   ]) {
     await db.exec(readFileSync(new URL(`../migrations/${file}`, import.meta.url), "utf8").replace(/^\uFEFF/, ""));
   }
@@ -188,6 +191,95 @@ describe("PostgreSQL foundation", () => {
         [admin, pending2],
       );
       expect(rej.rows[0].res.registration.validation_status).toBe("rejected");
+    } finally {
+      await db.exec("RESET ROLE");
+    }
+  });
+
+  it("enforces RLS and executes all 010 learner experience RPCs in PostgreSQL", async () => {
+    await db.exec(`SET ROLE authenticated; SET request.jwt.claim.sub TO '${approved}'`);
+    try {
+      await expect(db.query("SELECT * FROM public.learner_resource_state")).rejects.toMatchObject({ code: "42501" });
+      await expect(db.query("SELECT * FROM public.technical_bug_reports")).rejects.toMatchObject({ code: "42501" });
+      await expect(db.query("SELECT * FROM public.resource_submissions")).rejects.toMatchObject({ code: "42501" });
+      await expect(db.query("SELECT public.nl_get_learner_progress($1, false)", [approved])).rejects.toMatchObject({ code: "42501" });
+    } finally {
+      await db.exec("RESET ROLE; RESET request.jwt.claim.sub");
+    }
+
+    await db.exec("SET ROLE service_role");
+    try {
+      // State upsert + stale write protection + continue learning + bookmarks + progress
+      const s1 = await db.query<{ st: { isBookmarked: boolean; isCompleted: boolean; resumePositionSeconds: number } }>(
+        "SELECT public.nl_upsert_learner_state($1,$2,'TEST-VIDEO','video',false,true,45,300,NULL,NULL,true,NULL) st",
+        [approved, resource],
+      );
+      expect(s1.rows[0].st).toMatchObject({ isBookmarked: true, isCompleted: false, resumePositionSeconds: 45 });
+
+      // Stale clientUpdatedAt should not overwrite newer state
+      const stale = await db.query<{ st: { resumePositionSeconds: number } }>(
+        "SELECT public.nl_upsert_learner_state($1,$2,'TEST-VIDEO','video',NULL,NULL,5,NULL,NULL,NULL,false,'2020-01-01T00:00:00Z'::timestamptz) st",
+        [approved, resource],
+      );
+      expect(stale.rows[0].st.resumePositionSeconds).toBe(45);
+
+      const cont = await db.query<{ items: unknown[] }>("SELECT public.nl_list_continue_learning($1,false,3) items", [approved]);
+      expect(cont.rows[0].items).toHaveLength(1);
+
+      const prog = await db.query<{ p: { totalCompleted: number } }>("SELECT public.nl_get_learner_progress($1,false) p", [approved]);
+      expect(prog.rows[0].p.totalCompleted).toBe(0);
+
+      // Comments with Japanese & Sinhala Unicode
+      const c1 = await db.query<{ c: { id: string; authorName: string } }>(
+        "SELECT public.nl_create_resource_comment($1,$2,'TEST-VIDEO','とても分かりやすいです ස්තූතියි',NULL) c",
+        [approved, resource],
+      );
+      expect(c1.rows[0].c.authorName).toBe("Approved");
+      await expect(
+        db.query("SELECT public.nl_create_resource_comment($1,'other-res','OTHER','bad',$2)", [approved, c1.rows[0].c.id]),
+      ).rejects.toMatchObject({ code: "PT400" });
+
+      const thread = await db.query<{ t: { total: number; items: Array<{ body: string }> } }>(
+        "SELECT public.nl_list_resource_comments($1,0,20) t",
+        [resource],
+      );
+      expect(thread.rows[0].t.total).toBe(1);
+      expect(thread.rows[0].t.items[0].body).toContain("ස්තූතියි");
+
+      // Bug report lifecycle
+      const rep = await db.query<{ r: { id: string; status: string } }>(
+        "SELECT public.nl_create_bug_report($1,$2,'TEST-VIDEO','buffering','Stalls at 45s',45,NULL) r",
+        [approved, resource],
+      );
+      expect(rep.rows[0].r.status).toBe("open");
+      const repUp = await db.query<{ r: { status: string } }>(
+        "SELECT public.nl_update_admin_bug_report($1,$2,'resolved','Fixed bitrate') r",
+        [admin, rep.rows[0].r.id],
+      );
+      expect(repUp.rows[0].r.status).toBe("resolved");
+
+      // Submissions: uploadStatus separated from review status
+      const sub = await db.query<{ s: { id: string; uploadStatus: string; status: string } }>(
+        "SELECT public.nl_create_submission($1,'pdf','N5 Notes','N5',NULL,NULL,NULL,'Original',true,'n5.pdf','application/pdf',2048,'pending_upload',NULL,NULL) s",
+        [approved],
+      );
+      expect(sub.rows[0].s.uploadStatus).toBe("pending_upload");
+
+      // Cannot approve before upload completes
+      await expect(
+        db.query("SELECT public.nl_review_admin_submission($1,$2,'approve',NULL)", [admin, sub.rows[0].s.id]),
+      ).rejects.toMatchObject({ code: "PT400" });
+
+      // Complete upload, then approve (stays approved, not published)
+      await db.query(
+        "SELECT public.nl_complete_submission_upload($1,$2,'uploaded','local_test_storage','submissions/n5.pdf',2048)",
+        [approved, sub.rows[0].s.id],
+      );
+      const rev = await db.query<{ s: { status: string; uploadStatus: string } }>(
+        "SELECT public.nl_review_admin_submission($1,$2,'approve','Looks good') s",
+        [admin, sub.rows[0].s.id],
+      );
+      expect(rev.rows[0].s).toMatchObject({ status: "approved", uploadStatus: "uploaded" });
     } finally {
       await db.exec("RESET ROLE");
     }

@@ -46,6 +46,7 @@ import { proxyDriveMedia } from "../media/drive-delivery";
 import { requirePdfBytes, servePdfBytes } from "../media/pdf-delivery";
 import { assertDriveFileId } from "../media/drive-delivery";
 import { AppError } from "../lib/errors";
+import { learnerRoutes } from "./learner";
 
 const resourceCode = z.string().regex(/^[a-zA-Z0-9_-]{1,100}$/);
 const mediaOperation = z.enum(["watch", "read", "download"]);
@@ -203,6 +204,8 @@ v1.post("/registration", async (c) => {
   return c.json(result);
 });
 
+v1.route("/", learnerRoutes);
+
 v1.get("/resources/:code/access", async (c) => {
   const user = assertApproved(c.get("user"));
   const resource = await findResource(c, Boolean(c.get("repository")) && !isAdminPreviewUser(user));
@@ -214,6 +217,8 @@ v1.get("/resources/:code/access", async (c) => {
   return c.json(result);
 });
 
+v1.route("/", learnerRoutes);
+
 v1.get("/resources/:code/download", async (c) => {
   const user = assertApproved(c.get("user"));
   const resource = await findResource(c, Boolean(c.get("repository")) && !isAdminPreviewUser(user));
@@ -223,6 +228,8 @@ v1.get("/resources/:code/download", async (c) => {
   }
   return c.json(result);
 });
+
+v1.route("/", learnerRoutes);
 
 v1.get("/resources/:code/capability/renew", async (c) => {
   const user = assertApproved(c.get("user"));
@@ -239,6 +246,8 @@ v1.get("/resources/:code/capability/renew", async (c) => {
   if (!result.allowed) throw new AppError("ACCESS_DENIED", result.reason || "Access denied", 403);
   return c.json(result);
 });
+
+v1.route("/", learnerRoutes);
 
 v1.get("/media/pdf/:code", async (c) => {
   const env = c.get("env");
@@ -440,6 +449,8 @@ v1.post("/admin/resources/bulk-publish-videos", async (c) => {
   return c.json(result);
 });
 
+v1.route("/", learnerRoutes);
+
 v1.get("/admin/audit", async (c) => {
   assertAdmin(c.get("user"));
   const q = paginationSchema.parse({
@@ -503,3 +514,5 @@ v1.post("/admin/registrations/:userId/review", async (c) => {
     : reviewMemoryRegistration(admin, userId, body.decision, body.reason);
   return c.json(result);
 });
+
+v1.route("/", learnerRoutes);

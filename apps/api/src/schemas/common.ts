@@ -8,7 +8,7 @@ export const paginationSchema = z.object({
 export const searchQuerySchema = paginationSchema.extend({
   q: z.string().max(200).default(""),
   type: z.enum(["video", "pdf"]).optional(),
-  level: z.enum(["N1", "N2", "N3", "N4", "N5"]).optional(),
+  level: z.enum(["N1", "N2", "N3", "N4", "N5", "other"]).optional(),
   category: z.string().max(100).optional(),
   subcategory: z.string().max(100).optional(),
   course: z.string().max(100).optional(),

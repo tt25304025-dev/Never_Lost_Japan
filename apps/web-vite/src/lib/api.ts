@@ -189,3 +189,295 @@ export async function renewMediaSource(
   }
   return { url: url.href, expiresInSeconds: renewed.capability.expiresInSeconds ?? 0, release() {} };
 }
+
+export type LearnerResourceState = {
+  id: string;
+  userId: string;
+  resourceId: string;
+  resourceCode: string;
+  isCompleted: boolean;
+  completedAt: string | null;
+  isBookmarked: boolean;
+  bookmarkedAt: string | null;
+  resumePositionSeconds: number;
+  resumePage: number;
+  lastOpenedAt: string;
+  updatedAt: string;
+};
+
+export type ContinueLearningResponse = {
+  items: Array<{ state: LearnerResourceState; resource: ResourceSummary }>;
+  recent: ResourceSummary[];
+};
+
+export type ResourceComment = {
+  id: string;
+  resourceId: string;
+  resourceCode: string;
+  userId: string;
+  authorName: string;
+  parentId: string | null;
+  body: string;
+  isDeleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+  replies?: ResourceComment[];
+};
+
+export type BugIssueType =
+  | "video_wont_play"
+  | "pdf_wont_open"
+  | "audio_missing"
+  | "buffering"
+  | "wrong_or_missing_file"
+  | "unreadable_page"
+  | "other";
+
+export type BugReportStatus = "open" | "in_progress" | "resolved";
+
+export type TechnicalBugReport = {
+  id: string;
+  resourceId: string;
+  resourceCode: string;
+  resourceTitle?: string;
+  resourceType?: "video" | "pdf";
+  resourceLevel?: string | null;
+  userId: string;
+  issueType: BugIssueType;
+  details: string;
+  playbackTimeSeconds: number | null;
+  pdfPage: number | null;
+  status: BugReportStatus;
+  adminNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type SubmissionStatus = "pending_review" | "approved" | "rejected" | "published";
+export type SubmissionUploadStatus = "pending_upload" | "uploaded" | "upload_failed";
+
+export type ResourceSubmission = {
+  id: string;
+  userId: string;
+  authorName?: string;
+  resourceType: "video" | "pdf";
+  title: string;
+  jlptLevel: "N1" | "N2" | "N3" | "N4" | "N5" | "other";
+  collectionName: string | null;
+  subjectName: string | null;
+  description: string | null;
+  sourceRights: string;
+  permissionConfirmed: boolean;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadStatus: SubmissionUploadStatus;
+  storageProvider?: string | null;
+  uploadedAt?: string | null;
+  status: SubmissionStatus;
+  reviewNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+};
+
+export type LearningProgressResponse = {
+  totalCompleted: number;
+  byLevel: Array<{ level: string; total: number; completed: number; videos: number; pdfs: number }>;
+  bySubject: Array<{
+    level: string;
+    collectionSlug: string;
+    collectionTitle: string;
+    subjectId: string;
+    subjectTitle: string;
+    total: number;
+    completed: number;
+    nextResourceCode: string | null;
+  }>;
+  states: Array<{
+    resourceCode: string;
+    isCompleted: boolean;
+    isBookmarked: boolean;
+    resumePositionSeconds: number;
+    resumePage: number;
+    lastOpenedAt: string;
+  }>;
+};
+
+export const learner = {
+  updateName: (fullName: string) =>
+    api<{ user: AuthUser }>(v1 + "/me", { method: "PATCH", body: JSON.stringify({ fullName }) }, true),
+  continueLearning: (signal?: AbortSignal) =>
+    api<ContinueLearningResponse>(v1 + "/learner/continue", { signal }, "optional"),
+  getState: (code: string, signal?: AbortSignal) =>
+    api<{ state: LearnerResourceState | null }>(v1 + "/learner/resources/" + key(code) + "/state", { signal }, true),
+  saveState: (
+    code: string,
+    patch: {
+      isCompleted?: boolean;
+      isBookmarked?: boolean;
+      resumePositionSeconds?: number;
+      resumePage?: number;
+      touchOpened?: boolean;
+      clientUpdatedAt?: string;
+    },
+  ) =>
+    api<{ state: LearnerResourceState }>(
+      v1 + "/learner/resources/" + key(code) + "/state",
+      { method: "PUT", body: JSON.stringify(patch) },
+      true,
+    ),
+  history: (page = 1, pageSize = 30, signal?: AbortSignal) =>
+    api<Paginated<{ state: LearnerResourceState; resource: ResourceSummary }>>(
+      query(v1 + "/learner/history", { page, pageSize }),
+      { signal },
+      true,
+    ),
+  bookmarks: (type?: "video" | "pdf", page = 1, pageSize = 30, signal?: AbortSignal) =>
+    api<Paginated<{ state: LearnerResourceState; resource: ResourceSummary }>>(
+      query(v1 + "/learner/bookmarks", { type, page, pageSize }),
+      { signal },
+      true,
+    ),
+  progress: (signal?: AbortSignal) =>
+    api<LearningProgressResponse>(v1 + "/learner/progress", { signal }, true),
+  myComments: (page = 1, pageSize = 20, signal?: AbortSignal) =>
+    api<Paginated<{ comment: ResourceComment; resource: ResourceSummary }>>(
+      query(v1 + "/learner/comments", { page, pageSize }),
+      { signal },
+      true,
+    ),
+  comments: (code: string, page = 1, pageSize = 20, signal?: AbortSignal) =>
+    api<Paginated<ResourceComment>>(
+      query(v1 + "/resources/" + key(code) + "/comments", { page, pageSize }),
+      { signal },
+      true,
+    ),
+  postComment: (code: string, body: string, parentId?: string | null) =>
+    api<{ comment: ResourceComment }>(
+      v1 + "/resources/" + key(code) + "/comments",
+      { method: "POST", body: JSON.stringify({ body, parentId }) },
+      true,
+    ),
+  editComment: (id: string, body: string) =>
+    api<{ comment: ResourceComment }>(
+      v1 + "/comments/" + key(id),
+      { method: "PATCH", body: JSON.stringify({ body }) },
+      true,
+    ),
+  deleteComment: (id: string) =>
+    api<{ ok: boolean }>(v1 + "/comments/" + key(id), { method: "DELETE" }, true),
+  reportBug: (
+    code: string,
+    payload: { issueType: BugIssueType; details: string; playbackTimeSeconds?: number | null; pdfPage?: number | null },
+  ) =>
+    api<{ report: TechnicalBugReport }>(
+      v1 + "/resources/" + key(code) + "/bug-reports",
+      { method: "POST", body: JSON.stringify(payload) },
+      true,
+    ),
+  uploadCapabilities: (signal?: AbortSignal) =>
+    api<{ available: boolean; provider: string; maxVideoBytes: number; maxPdfBytes: number }>(
+      v1 + "/submissions/capabilities",
+      { signal },
+      true,
+    ),
+  submitResource: (payload: {
+    resourceType: "video" | "pdf";
+    title: string;
+    jlptLevel: "N1" | "N2" | "N3" | "N4" | "N5" | "other";
+    collectionName?: string | null;
+    subjectName?: string | null;
+    description?: string | null;
+    sourceRights: string;
+    permissionConfirmed: boolean;
+    filename: string;
+    mimeType: string;
+    sizeBytes: number;
+  }) =>
+    api<{ submission: ResourceSubmission }>(
+      v1 + "/submissions",
+      { method: "POST", body: JSON.stringify(payload) },
+      true,
+    ),
+  initSubmissionUpload: (id: string) =>
+    api<{ uploadUrl: string; method: "PUT"; storageProvider: string; expiresInSeconds: number }>(
+      v1 + "/submissions/" + key(id) + "/upload-init",
+      { method: "POST" },
+      true,
+    ),
+  uploadSubmissionFile: async (
+    uploadUrl: string,
+    file: File,
+    signal?: AbortSignal,
+  ) => {
+    const res = await checked(
+      await request(
+        uploadUrl,
+        {
+          method: "PUT",
+          headers: { "Content-Type": file.type || "application/octet-stream" },
+          body: file,
+          signal,
+        },
+        true,
+      ),
+    );
+    return res.json() as Promise<{ ok: boolean; sizeBytes: number }>;
+  },
+  completeSubmissionUpload: (id: string) =>
+    api<{ submission: ResourceSubmission }>(
+      v1 + "/submissions/" + key(id) + "/upload-complete",
+      { method: "POST" },
+      true,
+    ),
+  cancelSubmission: (id: string) =>
+    api<{ ok: boolean }>(v1 + "/submissions/" + key(id), { method: "DELETE" }, true),
+  mySubmissions: (page = 1, pageSize = 20, signal?: AbortSignal) =>
+    api<Paginated<ResourceSubmission>>(
+      query(v1 + "/learner/submissions", { page, pageSize }),
+      { signal },
+      true,
+    ),
+};
+
+export const adminExtra = {
+  bugReports: (status: string, page = 1, pageSize = 20, signal?: AbortSignal, issueType?: string) =>
+    api<Paginated<TechnicalBugReport>>(
+      query(v1 + "/admin/bug-reports", {
+        status: status === "all" ? undefined : status,
+        issueType: issueType && issueType !== "all" ? issueType : undefined,
+        page,
+        pageSize,
+      }),
+      { signal },
+      true,
+    ),
+  updateBugReport: (id: string, status: BugReportStatus, adminNote?: string | null) =>
+    api<{ report: TechnicalBugReport }>(
+      v1 + "/admin/bug-reports/" + key(id),
+      { method: "PATCH", body: JSON.stringify({ status, adminNote }) },
+      true,
+    ),
+  submissions: (status: string, page = 1, pageSize = 20, signal?: AbortSignal) =>
+    api<Paginated<ResourceSubmission>>(
+      query(v1 + "/admin/submissions", { status: status === "all" ? undefined : status, page, pageSize }),
+      { signal },
+      true,
+    ),
+  reviewSubmission: (id: string, decision: "approve" | "reject", reviewNote?: string | null) =>
+    api<{ submission: ResourceSubmission }>(
+      v1 + "/admin/submissions/" + key(id) + "/review",
+      { method: "POST", body: JSON.stringify({ decision, reviewNote }) },
+      true,
+    ),
+  fetchSubmissionPreviewUrl: async (id: string, signal?: AbortSignal) => {
+    const res = await checked(
+      await request(v1 + "/admin/submissions/" + key(id) + "/preview", { signal }, true),
+    );
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    return { url, release: () => URL.revokeObjectURL(url) };
+  },
+};

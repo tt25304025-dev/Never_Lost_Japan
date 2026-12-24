@@ -2,7 +2,26 @@ import { createClient } from "@supabase/supabase-js";
 import { AppError } from "../lib/errors";
 import type { AppEnv } from "../lib/env";
 import { buildNormalizedTerms, tokyoDateString } from "../lib/normalize";
-import type { AdminRegistrationItem, AuditEvent, EligibleGoogleAccount, MediaAccessResult, MediaOperation, NicRegistrationRecord, Paginated, ResourceRecord, UserProfile } from "../types";
+import { publicResourceView } from "./memory-store";
+import type {
+  AdminRegistrationItem,
+  AuditEvent,
+  BugIssueType,
+  BugReportStatus,
+  EligibleGoogleAccount,
+  LearnerResourceState,
+  MediaAccessResult,
+  MediaOperation,
+  NicRegistrationRecord,
+  Paginated,
+  ResourceComment,
+  ResourceRecord,
+  ResourceSubmission,
+  SubmissionStatus,
+  SubmissionUploadStatus,
+  TechnicalBugReport,
+  UserProfile,
+} from "../types";
 
 type ProfileRow = {
   id: string; email: string; full_name: string; role: UserProfile["role"];
@@ -253,6 +272,375 @@ export class SupabaseRepository {
       },
     );
     return { user: profile(raw.profile), registration: mapRegistrationRow(raw.registration) };
+  }
+
+  private async accessibleResource(code: string, includeUnpublished: boolean): Promise<ResourceRecord> {
+    const { items } = await this.resources({
+      code,
+      page: 1,
+      pageSize: 1,
+      publishedOnly: !includeUnpublished,
+    });
+    const row = items[0];
+    if (!row) throw new AppError("NOT_FOUND", "Resource not found", 404);
+    return row;
+  }
+
+  async updateProfileName(userId: string, fullName: string): Promise<UserProfile> {
+    const row = await this.rpc<ProfileRow>("nl_update_profile_name", {
+      p_user_id: userId,
+      p_full_name: fullName,
+    });
+    return profile(row);
+  }
+
+  async getResourceState(userId: string, code: string, includeUnpublished: boolean): Promise<LearnerResourceState | null> {
+    const resource = await this.accessibleResource(code, includeUnpublished);
+    return this.rpc<LearnerResourceState | null>("nl_get_learner_state", {
+      p_user_id: userId,
+      p_resource_id: resource.resource_id,
+    });
+  }
+
+  async upsertResourceState(
+    userId: string,
+    code: string,
+    includeUnpublished: boolean,
+    patch: {
+      isCompleted?: boolean;
+      isBookmarked?: boolean;
+      resumePositionSeconds?: number;
+      videoDurationSeconds?: number;
+      resumePage?: number;
+      pdfTotalPages?: number;
+      touchOpened?: boolean;
+      clientUpdatedAt?: string;
+    },
+  ): Promise<LearnerResourceState> {
+    const resource = await this.accessibleResource(code, includeUnpublished);
+    return this.rpc<LearnerResourceState>("nl_upsert_learner_state", {
+      p_user_id: userId,
+      p_resource_id: resource.resource_id,
+      p_resource_code: resource.public_resource_code,
+      p_resource_type: resource.resource_type,
+      p_is_completed: patch.isCompleted ?? null,
+      p_is_bookmarked: patch.isBookmarked ?? null,
+      p_resume_position_seconds: typeof patch.resumePositionSeconds === "number" ? Math.floor(patch.resumePositionSeconds) : null,
+      p_video_duration_seconds: typeof patch.videoDurationSeconds === "number" ? Math.floor(patch.videoDurationSeconds) : null,
+      p_resume_page: typeof patch.resumePage === "number" ? Math.floor(patch.resumePage) : null,
+      p_pdf_total_pages: typeof patch.pdfTotalPages === "number" ? Math.floor(patch.pdfTotalPages) : null,
+      p_touch_opened: Boolean(patch.touchOpened),
+      p_client_updated_at: patch.clientUpdatedAt ?? null,
+    });
+  }
+
+  async listContinueLearning(userId: string, includeUnpublished: boolean, limit = 3) {
+    const rows = await this.rpc<Array<{ state: LearnerResourceState; resource: ResourceRecord }>>(
+      "nl_list_continue_learning",
+      { p_user_id: userId, p_include_unpublished: includeUnpublished, p_limit: limit },
+    );
+    return rows.map((row) => ({ state: row.state, resource: publicResourceView(row.resource) }));
+  }
+
+  async listRecentlyAdded(includeUnpublished: boolean, limit = 3) {
+    const rows = await this.rpc<ResourceRecord[]>("nl_list_recently_added", {
+      p_include_unpublished: includeUnpublished,
+      p_limit: limit,
+    });
+    return rows.map(publicResourceView);
+  }
+
+  async listHistory(userId: string, includeUnpublished: boolean, page = 1, pageSize = 20) {
+    const res = await this.rpc<{
+      items: Array<{ state: LearnerResourceState; resource: ResourceRecord }>;
+      total: number;
+    }>("nl_list_learner_history", {
+      p_user_id: userId,
+      p_include_unpublished: includeUnpublished,
+      p_page_offset: (page - 1) * pageSize,
+      p_page_limit: pageSize,
+    });
+    return paginated(
+      res.items.map((row) => ({ state: row.state, resource: publicResourceView(row.resource) })),
+      res.total,
+      page,
+      pageSize,
+    );
+  }
+
+  async listBookmarks(userId: string, includeUnpublished: boolean, type?: "video" | "pdf", page = 1, pageSize = 20) {
+    const res = await this.rpc<{
+      items: Array<{ state: LearnerResourceState; resource: ResourceRecord }>;
+      total: number;
+    }>("nl_list_learner_bookmarks", {
+      p_user_id: userId,
+      p_include_unpublished: includeUnpublished,
+      p_type: type ?? null,
+      p_page_offset: (page - 1) * pageSize,
+      p_page_limit: pageSize,
+    });
+    return paginated(
+      res.items.map((row) => ({ state: row.state, resource: publicResourceView(row.resource) })),
+      res.total,
+      page,
+      pageSize,
+    );
+  }
+
+  async getLearningProgress(userId: string, includeUnpublished: boolean) {
+    return this.rpc<{
+      totalCompleted: number;
+      byLevel: Array<{ level: string; total: number; completed: number; videos: number; pdfs: number }>;
+      bySubject: Array<{
+        level: string;
+        collectionSlug: string;
+        collectionTitle: string;
+        subjectId: string;
+        subjectTitle: string;
+        total: number;
+        completed: number;
+        nextResourceCode: string | null;
+      }>;
+      states: Array<{
+        resourceCode: string;
+        isCompleted: boolean;
+        isBookmarked: boolean;
+        resumePositionSeconds: number;
+        resumePage: number;
+        lastOpenedAt: string;
+      }>;
+    }>("nl_get_learner_progress", {
+      p_user_id: userId,
+      p_include_unpublished: includeUnpublished,
+    });
+  }
+
+  async listResourceComments(code: string, includeUnpublished: boolean, page = 1, pageSize = 20) {
+    const resource = await this.accessibleResource(code, includeUnpublished);
+    const res = await this.rpc<{ items: Array<ResourceComment & { replies: ResourceComment[] }>; total: number }>(
+      "nl_list_resource_comments",
+      {
+        p_resource_id: resource.resource_id,
+        p_page_offset: (page - 1) * pageSize,
+        p_page_limit: pageSize,
+      },
+    );
+    return paginated(res.items, res.total, page, pageSize);
+  }
+
+  async createResourceComment(
+    userId: string,
+    code: string,
+    includeUnpublished: boolean,
+    body: string,
+    parentId?: string | null,
+  ) {
+    const resource = await this.accessibleResource(code, includeUnpublished);
+    return this.rpc<ResourceComment>("nl_create_resource_comment", {
+      p_user_id: userId,
+      p_resource_id: resource.resource_id,
+      p_resource_code: resource.public_resource_code,
+      p_body: body,
+      p_parent_id: parentId ?? null,
+    });
+  }
+
+  async updateResourceComment(userId: string, commentId: string, body: string) {
+    return this.rpc<ResourceComment>("nl_update_resource_comment", {
+      p_user_id: userId,
+      p_comment_id: commentId,
+      p_body: body,
+    });
+  }
+
+  async deleteResourceComment(userId: string, commentId: string, isAdmin: boolean) {
+    return this.rpc<{ ok: boolean }>("nl_delete_resource_comment", {
+      p_user_id: userId,
+      p_comment_id: commentId,
+      p_is_admin: isAdmin,
+    });
+  }
+
+  async listMyComments(userId: string, includeUnpublished: boolean, page = 1, pageSize = 20) {
+    const res = await this.rpc<{
+      items: Array<{ comment: ResourceComment; resource: ResourceRecord }>;
+      total: number;
+    }>("nl_list_my_comments", {
+      p_user_id: userId,
+      p_include_unpublished: includeUnpublished,
+      p_page_offset: (page - 1) * pageSize,
+      p_page_limit: pageSize,
+    });
+    return paginated(
+      res.items.map((row) => ({ comment: row.comment, resource: publicResourceView(row.resource) })),
+      res.total,
+      page,
+      pageSize,
+    );
+  }
+
+  async createBugReport(
+    userId: string,
+    code: string,
+    includeUnpublished: boolean,
+    input: { issueType: BugIssueType; details: string; playbackTimeSeconds?: number | null; pdfPage?: number | null },
+  ) {
+    const resource = await this.accessibleResource(code, includeUnpublished);
+    return this.rpc<TechnicalBugReport>("nl_create_bug_report", {
+      p_user_id: userId,
+      p_resource_id: resource.resource_id,
+      p_resource_code: resource.public_resource_code,
+      p_issue_type: input.issueType,
+      p_details: input.details,
+      p_playback_time_seconds: input.playbackTimeSeconds ?? null,
+      p_pdf_page: input.pdfPage ?? null,
+    });
+  }
+
+  async listAdminBugReports(status?: BugReportStatus | "all", issueType?: BugIssueType | "all", page = 1, pageSize = 20) {
+    const res = await this.rpc<{ items: TechnicalBugReport[]; total: number }>("nl_list_admin_bug_reports", {
+      p_status: status ?? null,
+      p_issue_type: issueType ?? null,
+      p_page_offset: (page - 1) * pageSize,
+      p_page_limit: pageSize,
+    });
+    return paginated(res.items, res.total, page, pageSize);
+  }
+
+  async updateAdminBugReport(actor: string, id: string, status: BugReportStatus, adminNote?: string | null) {
+    return this.rpc<TechnicalBugReport>("nl_update_admin_bug_report", {
+      p_actor: actor,
+      p_report_id: id,
+      p_status: status,
+      p_admin_note: adminNote ?? null,
+    });
+  }
+
+  async createSubmission(
+    userId: string,
+    input: {
+      resourceType: "video" | "pdf";
+      title: string;
+      jlptLevel: "N1" | "N2" | "N3" | "N4" | "N5" | "other";
+      collectionName?: string | null;
+      subjectName?: string | null;
+      description?: string | null;
+      sourceRights: string;
+      permissionConfirmed: boolean;
+      filename: string;
+      mimeType: string;
+      sizeBytes: number;
+      uploadStatus?: SubmissionUploadStatus;
+      storageProvider?: string | null;
+      storageKey?: string | null;
+    },
+  ) {
+    return this.rpc<ResourceSubmission>("nl_create_submission", {
+      p_user_id: userId,
+      p_resource_type: input.resourceType,
+      p_title: input.title,
+      p_jlpt_level: input.jlptLevel,
+      p_collection_name: input.collectionName ?? null,
+      p_subject_name: input.subjectName ?? null,
+      p_description: input.description ?? null,
+      p_source_rights: input.sourceRights,
+      p_permission_confirmed: input.permissionConfirmed,
+      p_filename: input.filename,
+      p_mime_type: input.mimeType,
+      p_size_bytes: input.sizeBytes,
+      p_upload_status: input.uploadStatus ?? "pending_upload",
+      p_storage_provider: input.storageProvider ?? null,
+      p_storage_key: input.storageKey ?? null,
+    });
+  }
+
+  async completeSubmissionUpload(
+    userId: string,
+    submissionId: string,
+    uploadStatus: SubmissionUploadStatus,
+    storageProvider?: string | null,
+    storageKey?: string | null,
+    sizeBytes?: number,
+  ) {
+    return this.rpc<ResourceSubmission>("nl_complete_submission_upload", {
+      p_user_id: userId,
+      p_submission_id: submissionId,
+      p_upload_status: uploadStatus,
+      p_storage_provider: storageProvider ?? null,
+      p_storage_key: storageKey ?? null,
+      p_size_bytes: sizeBytes ?? null,
+    });
+  }
+
+  async listMySubmissions(userId: string, page = 1, pageSize = 20) {
+    const res = await this.rpc<{ items: ResourceSubmission[]; total: number }>("nl_list_my_submissions", {
+      p_user_id: userId,
+      p_page_offset: (page - 1) * pageSize,
+      p_page_limit: pageSize,
+    });
+    return paginated(res.items, res.total, page, pageSize);
+  }
+
+  async listAdminSubmissions(status?: SubmissionStatus | "all", page = 1, pageSize = 20) {
+    const res = await this.rpc<{ items: ResourceSubmission[]; total: number }>("nl_list_admin_submissions", {
+      p_status: status ?? null,
+      p_page_offset: (page - 1) * pageSize,
+      p_page_limit: pageSize,
+    });
+    return paginated(res.items, res.total, page, pageSize);
+  }
+
+  async getSubmissionStorageInfo(id: string): Promise<{
+    id: string;
+    userId: string;
+    filename: string;
+    mimeType: string;
+    sizeBytes: number;
+    uploadStatus: SubmissionUploadStatus;
+    storageProvider: string | null;
+    storageKey: string | null;
+    status: SubmissionStatus;
+  } | null> {
+    const { data, error } = await this.db
+      .from("resource_submissions")
+      .select("id, user_id, filename, mime_type, size_bytes, upload_status, storage_provider, storage_key, status")
+      .eq("id", id)
+      .maybeSingle();
+    if (error) throw new AppError("DATABASE_UNAVAILABLE", "Database request failed", 503);
+    if (!data) return null;
+    return {
+      id: String(data.id),
+      userId: String(data.user_id),
+      filename: String(data.filename),
+      mimeType: String(data.mime_type),
+      sizeBytes: Number(data.size_bytes),
+      uploadStatus: data.upload_status as SubmissionUploadStatus,
+      storageProvider: (data.storage_provider ?? null) as string | null,
+      storageKey: (data.storage_key ?? null) as string | null,
+      status: data.status as SubmissionStatus,
+    };
+  }
+
+  async deleteSubmission(userId: string, id: string): Promise<boolean> {
+    const { data, error } = await this.db
+      .from("resource_submissions")
+      .delete()
+      .eq("id", id)
+      .eq("user_id", userId)
+      .in("upload_status", ["pending_upload", "upload_failed"])
+      .select("id")
+      .maybeSingle();
+    if (error) throw new AppError("DATABASE_UNAVAILABLE", "Database request failed", 503);
+    return Boolean(data);
+  }
+
+  async reviewAdminSubmission(actor: string, id: string, decision: "approve" | "reject", reviewNote?: string | null) {
+    return this.rpc<ResourceSubmission>("nl_review_admin_submission", {
+      p_actor: actor,
+      p_submission_id: id,
+      p_decision: decision,
+      p_review_note: reviewNote ?? null,
+    });
   }
 }
 

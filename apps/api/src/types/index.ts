@@ -191,3 +191,93 @@ export interface AdminRegistrationItem extends NicRegistrationRecord {
   userStatus: UserProfile["status"];
   userRole: UserRole;
 }
+
+export interface LearnerResourceState {
+  id: string;
+  userId: string;
+  resourceId: string;
+  resourceCode: string;
+  resourceType?: ResourceType;
+  isCompleted: boolean;
+  completedAt: string | null;
+  isBookmarked: boolean;
+  bookmarkedAt: string | null;
+  resumePositionSeconds: number;
+  videoDurationSeconds?: number | null;
+  resumePage: number;
+  pdfTotalPages?: number | null;
+  lastOpenedAt: string;
+  updatedAt: string;
+}
+
+export interface ResourceComment {
+  id: string;
+  resourceId: string;
+  resourceCode: string;
+  userId: string;
+  authorName: string;
+  parentId: string | null;
+  body: string;
+  isDeleted: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type BugIssueType =
+  | "video_wont_play"
+  | "pdf_wont_open"
+  | "audio_missing"
+  | "buffering"
+  | "wrong_or_missing_file"
+  | "unreadable_page"
+  | "other";
+
+export type BugReportStatus = "open" | "in_progress" | "resolved";
+
+export interface TechnicalBugReport {
+  id: string;
+  resourceId: string;
+  resourceCode: string;
+  resourceTitle?: string;
+  resourceType?: ResourceType;
+  resourceLevel?: string | null;
+  userId: string;
+  issueType: BugIssueType;
+  details: string;
+  playbackTimeSeconds: number | null;
+  pdfPage: number | null;
+  status: BugReportStatus;
+  adminNote: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SubmissionStatus = "pending_review" | "approved" | "rejected" | "published";
+
+export type SubmissionUploadStatus = "pending_upload" | "uploaded" | "upload_failed";
+
+export interface ResourceSubmission {
+  id: string;
+  userId: string;
+  authorName?: string;
+  resourceType: ResourceType;
+  title: string;
+  jlptLevel: "N1" | "N2" | "N3" | "N4" | "N5" | "other";
+  collectionName: string | null;
+  subjectName: string | null;
+  description: string | null;
+  sourceRights: string;
+  permissionConfirmed: boolean;
+  filename: string;
+  mimeType: string;
+  sizeBytes: number;
+  uploadStatus: SubmissionUploadStatus;
+  storageProvider: string | null;
+  uploadedAt: string | null;
+  status: SubmissionStatus;
+  reviewNote: string | null;
+  reviewedBy: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+}

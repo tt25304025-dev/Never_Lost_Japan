@@ -2,8 +2,12 @@ import type {
   AuditEvent,
   DailyActivityEvent,
   EligibleGoogleAccount,
+  LearnerResourceState,
   NicRegistrationRecord,
+  ResourceComment,
   ResourceRecord,
+  ResourceSubmission,
+  TechnicalBugReport,
   UserProfile,
   VideoOpenEvent,
 } from "../types";
@@ -20,6 +24,10 @@ export interface MemoryStore {
   videoOpens: VideoOpenEvent[];
   nicRegistrations: Map<string, NicRegistrationRecord>;
   nicFingerprints: Map<string, string>; // fingerprint -> userId
+  learnerStates: Map<string, LearnerResourceState>; // `${userId}:${resourceId}`
+  comments: ResourceComment[];
+  bugReports: TechnicalBugReport[];
+  submissions: ResourceSubmission[];
 }
 
 let store: MemoryStore | null = null;
@@ -53,6 +61,10 @@ export function createEmptyStore(): MemoryStore {
     videoOpens: [],
     nicRegistrations: new Map(),
     nicFingerprints: new Map(),
+    learnerStates: new Map(),
+    comments: [],
+    bugReports: [],
+    submissions: [],
   };
 }
 
@@ -111,8 +123,12 @@ export function searchPublished(
   const filtered = s.resources.filter((r) => {
     if (opts.onlyPublished && !r.is_published) return false;
     if (opts.type && r.resource_type !== opts.type) return false;
-    if (opts.level && r.jlpt_level !== opts.level && !r.jlpt_levels.includes(opts.level)) {
-      return false;
+    if (opts.level) {
+      if (opts.level === "other") {
+        if (r.jlpt_level || (r.jlpt_levels && r.jlpt_levels.length > 0)) return false;
+      } else if (r.jlpt_level !== opts.level && !r.jlpt_levels.includes(opts.level)) {
+        return false;
+      }
     }
     if (opts.category && r.category !== opts.category) return false;
     if (opts.subcategory && r.subcategory !== opts.subcategory) return false;
