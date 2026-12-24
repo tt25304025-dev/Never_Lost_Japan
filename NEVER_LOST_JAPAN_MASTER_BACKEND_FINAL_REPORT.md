@@ -39,3 +39,12 @@ The Never Lost Japan backend (`apps/api`) and frontend integration layer (`apps/
 - `apps/api/src/repositories/supabase.ts`: Updated `resourceFilters(type, publishedOnly)` to call `nl_resource_filters_scoped` when `publishedOnly === false`, with graceful fallback to `nl_resource_filters` until Migration `009` is applied.
 - `apps/api/migrations/009_catalogue_filters_and_indexes.sql`: Added `nl_resource_filters_scoped` and 5 covering foreign-key indexes.
 - `apps/api/tests/catalogue-admin.test.ts` & `apps/web-vite/e2e/flows.spec.ts`: Added backend and E2E regression tests for admin catalogue visibility, preview, download gating, and sign-out isolation.
+
+## 4. Release & CI Verification
+
+- **Stabilization PR**: `https://github.com/tt25304025-dev/Never_Lost_Japan/pull/4`
+- **Merge Commit on `main`**: `497bd47`
+- **GitHub Actions CI**:
+  - PR #4 CI Run `51442851394`: **PASSED** (`api` + `web`)
+  - `main` Push CI Run `51443266406`: **PASSED** (`api` + `web`)
+- **Production Deployment**: Intentionally deferred to tomorrow (`workflow_dispatch` only); migration `009_catalogue_filters_and_indexes.sql` is ready and backward-compatible.
